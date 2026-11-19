@@ -1,0 +1,138 @@
+# Data model
+
+Starting point, not a final schema. Adjust names and types as needed, but keep the separations marked IMPORTANT, because access control depends on them. Every table gets id (uuid), created_at and updated_at unless noted.
+
+## People and roles
+
+**profiles**: one per auth user
+- user_id (references auth.users), email, full_name, preferred_name, pronouns, phone
+
+**members**: actives and admins
+- user_id, role (active | admin), status (pending | approved | revoked), is_new_initiate (bool), approved_by, approved_at
+- A user cannot be both a member and a rushee in the same cycle.
+
+## Cycles and events
+
+**cycles**
+- name, status (draft | active | closed), registration_open (bool), scoring_locked (bool), settings (jsonb for defaults like slot length and interviewers per slot)
+- Only one active cycle at a time.
+
+**events**
+- cycle_id, round_number (1 to 5), name, starts_at, ends_at, location
+- voting_enabled, vote_budget (default 3), voting_state (not_started | open | closed)
+- checkin_open (bool), checkin_code (rotatable)
+
+## Rushees
+
+IMPORTANT: split into three tables so a rushee can read their own record without seeing internal status.
+
+**rushees**: profile data the rushee can see and edit
+- cycle_id, user_id, year, major, registration_photo_path, prior_rushee_ids (array, for re-rushers)
+
+**rushee_pipeline**: internal, never readable by rushees
+- rushee_id, current_round, internal_status (active | cut | bid | no_bid), cut_after_round, votable_overrides (event ids)
+
+**rushee_releases**: what the rushee sees
+- rushee_id, released_status, message (rendered from template), released_at, released_by
+
+**status_templates**
+- cycle_id, status key, title, body
+
+## Check-in
+
+**check_ins**
+- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path
+- Unique on (event_id, rushee_id)
+
+## Voting
+
+**votes**
+- event_id, voter_member_id, rushee_id, count (1 to budget)
+- Unique on (event_id, voter_member_id, rushee_id)
+- Enforced in a Postgres function: the sum of count per voter per event is at most vote_budget, voting_state is open, the rushee is votable for that event.
+
+Tallies come from a security definer function that returns totals only when the event is closed (and participation only, for admins, while open).
+
+## Comments
+
+**comments**
+- rushee_id, author_member_id, event_id (nullable), body, deleted_at (soft delete)
+
+## Applications
+
+**application_questions**
+- cycle_id, prompt, char_limit, sort_order
+
+**applications**
+- rushee_id, answers (jsonb keyed by question id), status (draft | submitted | reopened), submitted_at
+
+IMPORTANT: files live in their own table so the transcript can be restricted by row.
+
+**application_files**
+- application_id, kind (resume | transcript), storage_path, uploaded_at
+
+## Interviews
+
+**rooms**
+- cycle_id, name, building, reserved_by_member_id, reservation_confirmed (bool), available_from, available_to, notes
+
+**interview_slots**
+- cycle_id, room_id, starts_at, ends_at, interviewer_capacity
+- No two slots overlap in the same room.
+
+**slot_interviewers**
+- slot_id, member_id
+- An active cannot hold overlapping slots. Capacity is enforced.
+
+**interview_bookings**
+- slot_id, rushee_id
+- Unique on slot_id and unique on rushee_id per cycle.
+
+**interview_questions**
+- cycle_id, prompt, sort_order
+
+**rubric_criteria**
+- cycle_id, name, description, anchors (jsonb: text for 1, 3 and 5), sort_order
+- Locked once any evaluation is submitted.
+
+**evaluations**
+- slot_id, rushee_id, interviewer_member_id, notes, recommendation (strong_bid | bid | unsure | no_bid), submitted_at
+
+**evaluation_scores**
+- evaluation_id, criterion_id, score (1 to 5), justification (required for 1 or 5)
+
+## Deliberation
+
+**deliberation_sessions**
+- cycle_id, status (setup | live | ended), current_item_id
+
+**deliberation_items**
+- session_id, rushee_id, sort_order, state (queued | discussing | voting | closed | revealed | decided), vote_round (starts at 1, increments on revote), decision (bid | no_bid), decided_by
+
+**deliberation_votes**
+- item_id, vote_round, voter_member_id, choice (bid | no_bid | abstain)
+- Unique on (item_id, vote_round, voter_member_id). Only accepted while the item state is voting.
+
+## Bids and calls
+
+**bid_calls**
+- rushee_id, called_by_member_id, called_at
+
+**rejection_calls**
+- rushee_id, assignee_member_id, status (not_called | called | voicemail | no_answer), attempts (jsonb log with time, status and note), reached_at
+
+## System
+
+**email_log**
+- recipient_user_id, template, resend_id, status, sent_at
+
+**audit_log**
+- actor_user_id, action, target_table, target_id, details (jsonb), created_at
+- Insert only. No updates or deletes, except through the retention purge.
+
+## Storage buckets (all private)
+
+- photos: registration and check-in photos
+- resumes
+- transcripts
+- Path convention: {cycle_id}/{rushee_id}/{file}

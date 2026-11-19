@@ -1,0 +1,21 @@
+import { execSync } from "node:child_process";
+
+// Reads URLs and keys from the local Supabase stack and refuses to run anywhere else.
+// RLS tests create throwaway users, so they must never touch the hosted project.
+export default function setup() {
+  let status: Record<string, string>;
+  try {
+    status = JSON.parse(execSync("supabase status -o json", { stdio: ["ignore", "pipe", "ignore"] }).toString());
+  } catch {
+    throw new Error("Local Supabase is not running. Start it with: supabase start");
+  }
+  const apiUrl = new URL(status.API_URL);
+  if (!["127.0.0.1", "localhost"].includes(apiUrl.hostname)) {
+    throw new Error(`Refusing to run tests against ${status.API_URL}`);
+  }
+  process.env.TEST_SUPABASE_URL = status.API_URL;
+  process.env.TEST_PUBLISHABLE_KEY = status.PUBLISHABLE_KEY;
+  process.env.TEST_SECRET_KEY = status.SECRET_KEY;
+  process.env.TEST_DB_URL = status.DB_URL;
+  process.env.TEST_MAILPIT_URL = status.MAILPIT_URL;
+}
