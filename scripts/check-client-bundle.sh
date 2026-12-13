@@ -13,4 +13,8 @@ if [ -f .env.local ]; then
     echo "FAIL: SUPABASE_SECRET_KEY value found in client bundle"; exit 1
   fi
 fi
-echo "OK: no secrets in client bundle"
+# The dev role switcher must never ship.
+if grep -rl "data-dev-switcher\|devSignIn" .next/static .next/server/app 2>/dev/null; then
+  echo "FAIL: dev role switcher found in production build (files above)"; exit 1
+fi
+echo "OK: no secrets or dev tools in the production build"

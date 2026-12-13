@@ -1,45 +1,17 @@
 import { Suspense } from "react";
-import { Header } from "@/components/header";
-import { Badge, Card, Loading, Muted, Page } from "@/components/ui";
+import { UserCheck } from "lucide-react";
+import { MemberHeader } from "@/components/header";
+import { Avatar, Badge, EmptyState, List, Loading, Muted, Page, Section } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/time";
-import { RowActions } from "./row-actions";
+import { ManageMember, PendingActions } from "./row-actions";
 
 export default function MembersPage() {
   return (
-    <Suspense fallback={<><Header isAdmin /><Loading /></>}>
+    <Suspense fallback={<><MemberHeader isAdmin /><Page size="wide" title="Members"><Loading rows={6} /></Page></>}>
       <Members />
     </Suspense>
-  );
-}
-
-async function Members() {
-  const viewer = await requireAdmin();
-  const supabase = await createClient();
-  const { data: members, error } = await supabase
-    .from("members")
-    .select("id, user_id, role, status, is_new_initiate, created_at, profiles(full_name, preferred_name, email)")
-    .order("created_at", { ascending: true });
-
-  const groups = {
-    pending: (members ?? []).filter((m) => m.status === "pending"),
-    approved: (members ?? []).filter((m) => m.status === "approved"),
-    revoked: (members ?? []).filter((m) => m.status === "revoked"),
-  };
-
-  return (
-    <>
-      <Header isAdmin />
-      <Page wide title="Members">
-        {error && <Muted>Could not load members.</Muted>}
-        <Section title="Waiting for approval" empty="No pending requests." members={groups.pending} selfId={viewer.userId} />
-        <Section title="Approved" empty="No approved members." members={groups.approved} selfId={viewer.userId} />
-        {groups.revoked.length > 0 && (
-          <Section title="Revoked" empty="" members={groups.revoked} selfId={viewer.userId} />
-        )}
-      </Page>
-    </>
   );
 }
 
@@ -53,33 +25,106 @@ type Row = {
   profiles: { full_name: string | null; preferred_name: string | null; email: string } | null;
 };
 
-function Section({ title, empty, members, selfId }: { title: string; empty: string; members: Row[]; selfId: string }) {
+const nameOf = (m: Row) => m.profiles?.full_name || m.profiles?.email || "Unknown";
+
+async function Members() {
+  const viewer = await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("members")
+    .select("id, user_id, role, status, is_new_initiate, created_at, profiles(full_name, preferred_name, email)")
+    .order("created_at", { ascending: true });
+  const members = (data ?? []) as Row[];
+
+  const pending = members.filter((m) => m.status === "pending");
+  const approved = members
+    .filter((m) => m.status === "approved")
+    .sort((a, b) => (a.role === b.role ? nameOf(a).localeCompare(nameOf(b)) : a.role === "admin" ? -1 : 1));
+  const revoked = members.filter((m) => m.status === "revoked");
+  const admins = approved.filter((m) => m.role === "admin").length;
+  const initiates = approved.filter((m) => m.is_new_initiate).length;
+
   return (
-    <section className="mb-6">
-      <h2 className="mb-2 text-sm font-semibold text-muted">
-        {title} ({members.length})
-      </h2>
-      {members.length === 0 ? (
-        <Muted>{empty}</Muted>
-      ) : (
-        <ul className="space-y-2">
-          {members.map((m) => (
-            <li key={m.id}>
-              <Card>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{m.profiles?.full_name || m.profiles?.email}</span>
-                  {m.profiles?.preferred_name && <span className="text-sm text-muted">({m.profiles.preferred_name})</span>}
-                  {m.role === "admin" && <Badge tone="accent">Admin</Badge>}
-                  {m.is_new_initiate && <Badge>New initiate</Badge>}
-                  {m.user_id === selfId && <Badge>You</Badge>}
-                </div>
-                <Muted>{m.profiles?.email} · requested {formatDateTime(m.created_at)}</Muted>
-                <RowActions member={m} isSelf={m.user_id === selfId} />
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <>
+      <MemberHeader isAdmin />
+      <Page
+        size="wide"
+        title="Members"
+        description={`${approved.length} approved · ${admins} admins · ${initiates} new initiates`}
+      >
+        {error && <Muted>Could not load members</Muted>}
+
+        <Section title="Waiting for approval" count={pending.length}>
+          {pending.length === 0 ? (
+            <EmptyState icon={<UserCheck className="size-5" aria-hidden />} title="All caught up" className="py-7">
+              New requests from actives show up here.
+            </EmptyState>
+          ) : (
+            <List>
+              {pending.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <Avatar name={nameOf(m)} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {nameOf(m)}
+                      {m.profiles?.preferred_name && <span className="font-normal text-muted"> ({m.profiles.preferred_name})</span>}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {m.profiles?.email} · <span className="tabular">{formatDateTime(m.created_at)}</span>
+                    </p>
+                  </div>
+                  <PendingActions memberId={m.id} />
+                </li>
+              ))}
+            </List>
+          )}
+        </Section>
+
+        <Section title="Approved" count={approved.length}>
+          <List>
+            {approved.map((m) => (
+              <MemberRow key={m.id} m={m} isSelf={m.user_id === viewer.userId} />
+            ))}
+          </List>
+        </Section>
+
+        {revoked.length > 0 && (
+          <Section title="Revoked" count={revoked.length}>
+            <List>
+              {revoked.map((m) => (
+                <MemberRow key={m.id} m={m} isSelf={false} />
+              ))}
+            </List>
+          </Section>
+        )}
+      </Page>
+    </>
+  );
+}
+
+function MemberRow({ m, isSelf }: { m: Row; isSelf: boolean }) {
+  return (
+    <li>
+      <ManageMember
+        member={{ id: m.id, role: m.role, status: m.status, is_new_initiate: m.is_new_initiate }}
+        isSelf={isSelf}
+        summary={
+          <>
+            <Avatar name={nameOf(m)} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <span className="truncate">{nameOf(m)}</span>
+                {isSelf && <span className="shrink-0 text-xs font-normal text-muted">(you)</span>}
+              </p>
+              <p className="truncate text-xs text-muted">{m.profiles?.email}</p>
+            </div>
+            <div className="flex shrink-0 gap-1.5">
+              {m.role === "admin" && <Badge tone="purple">Admin</Badge>}
+              {m.is_new_initiate && <Badge tone="gold">New initiate</Badge>}
+            </div>
+          </>
+        }
+      />
+    </li>
   );
 }

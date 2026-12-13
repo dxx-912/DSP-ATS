@@ -19,6 +19,72 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"check_ins": {
+                  Row: {
+                    "checked_in_by": string | null,"created_at": string,"event_id": string,"id": string,"method": Database["public"]['Enums']["checkin_method"],"photo_path": string | null,"rushee_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checked_in_by"?: string | null,"created_at"?: string,"event_id": string,"id"?: string,"method"?: Database["public"]['Enums']["checkin_method"],"photo_path"?: string | null,"rushee_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "checked_in_by"?: string | null,"created_at"?: string,"event_id"?: string,"id"?: string,"method"?: Database["public"]['Enums']["checkin_method"],"photo_path"?: string | null,"rushee_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "check_ins_checked_in_by_fkey"
+      columns: ["checked_in_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "check_ins_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "check_ins_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: false
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"cycles": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"events": {
+                  Row: {
+                    "checkin_code": string | null,"checkin_open": boolean,"created_at": string,"cycle_id": string,"ends_at": string | null,"id": string,"location": string | null,"name": string,"round_number": number,"starts_at": string | null,"updated_at": string,"vote_budget": number,"voting_enabled": boolean,"voting_state": Database["public"]['Enums']["voting_state"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checkin_code"?: string | null,"checkin_open"?: boolean,"created_at"?: string,"cycle_id": string,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"name": string,"round_number": number,"starts_at"?: string | null,"updated_at"?: string,"vote_budget"?: number,"voting_enabled"?: boolean,"voting_state"?: Database["public"]['Enums']["voting_state"]
+                  }
+                  Update: {
+                    "checkin_code"?: string | null,"checkin_open"?: boolean,"created_at"?: string,"cycle_id"?: string,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"name"?: string,"round_number"?: number,"starts_at"?: string | null,"updated_at"?: string,"vote_budget"?: number,"voting_enabled"?: boolean,"voting_state"?: Database["public"]['Enums']["voting_state"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "events_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"members": {
                   Row: {
                     "approved_at": string | null,"approved_by": string | null,"created_at": string,"id": string,"is_new_initiate": boolean,"role": Database["public"]['Enums']["member_role"],"status": Database["public"]['Enums']["member_status"],"updated_at": string,"user_id": string
@@ -53,13 +119,148 @@ isOneToOne: true
                   Relationships: [
                     
                   ]
+                },"rushee_pipeline": {
+                  Row: {
+                    "created_at": string,"current_round": number,"cut_after_round": number | null,"internal_status": Database["public"]['Enums']["rushee_internal_status"],"rushee_id": string,"updated_at": string,"votable_overrides": (string)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"current_round"?: number,"cut_after_round"?: number | null,"internal_status"?: Database["public"]['Enums']["rushee_internal_status"],"rushee_id": string,"updated_at"?: string,"votable_overrides"?: (string)[]
+                  }
+                  Update: {
+                    "created_at"?: string,"current_round"?: number,"cut_after_round"?: number | null,"internal_status"?: Database["public"]['Enums']["rushee_internal_status"],"rushee_id"?: string,"updated_at"?: string,"votable_overrides"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rushee_pipeline_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: true
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rushee_releases": {
+                  Row: {
+                    "created_at": string,"message": string,"released_at": string,"released_by": string | null,"released_round": number,"released_status": Database["public"]['Enums']["released_status"],"rushee_id": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"message": string,"released_at"?: string,"released_by"?: string | null,"released_round"?: number,"released_status"?: Database["public"]['Enums']["released_status"],"rushee_id": string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"message"?: string,"released_at"?: string,"released_by"?: string | null,"released_round"?: number,"released_status"?: Database["public"]['Enums']["released_status"],"rushee_id"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rushee_releases_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: true
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rushees": {
+                  Row: {
+                    "created_at": string,"cycle_id": string,"id": string,"major": string,"prior_rushee_ids": (string)[],"registration_photo_path": string | null,"updated_at": string,"user_id": string,"year": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"cycle_id": string,"id"?: string,"major": string,"prior_rushee_ids"?: (string)[],"registration_photo_path"?: string | null,"updated_at"?: string,"user_id": string,"year": string
+                  }
+                  Update: {
+                    "created_at"?: string,"cycle_id"?: string,"id"?: string,"major"?: string,"prior_rushee_ids"?: (string)[],"registration_photo_path"?: string | null,"updated_at"?: string,"user_id"?: string,"year"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rushees_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rushees_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["user_id"]
+    }
+                  ]
+                },"status_templates": {
+                  Row: {
+                    "body": string,"created_at": string,"cycle_id": string,"id": string,"status": Database["public"]['Enums']["released_status"],"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"cycle_id": string,"id"?: string,"status": Database["public"]['Enums']["released_status"],"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"cycle_id"?: string,"id"?: string,"status"?: Database["public"]['Enums']["released_status"],"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "status_templates_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"votes": {
+                  Row: {
+                    "count": number,"created_at": string,"event_id": string,"id": string,"rushee_id": string,"updated_at": string,"voter_member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count": number,"created_at"?: string,"event_id": string,"id"?: string,"rushee_id": string,"updated_at"?: string,"voter_member_id": string
+                  }
+                  Update: {
+                    "count"?: number,"created_at"?: string,"event_id"?: string,"id"?: string,"rushee_id"?: string,"updated_at"?: string,"voter_member_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "votes_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "votes_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: false
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "votes_voter_member_id_fkey"
+      columns: ["voter_member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "approve_member":
+            "activate_cycle":
+{ Args: { "p_cycle_id": string }; Returns: {
+              "created_at": string,
+"id": string,
+"name": string,
+"registration_open": boolean,
+"scoring_locked": boolean,
+"settings": NonNullable<Json>,
+"status": Database["public"]['Enums']["cycle_status"],
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "cycles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"approve_member":
 { Args: { "p_member_id": string }; Returns: {
               "approved_at": string | null,
 "approved_by": string | null,
@@ -95,8 +296,75 @@ isOneToOne: true
         isOneToOne: true
         isSetofReturn: false
       } },
+"close_cycle":
+{ Args: { "p_cycle_id": string }; Returns: {
+              "created_at": string,
+"id": string,
+"name": string,
+"registration_open": boolean,
+"scoring_locked": boolean,
+"settings": NonNullable<Json>,
+"status": Database["public"]['Enums']["cycle_status"],
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "cycles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"create_cycle":
+{ Args: { "p_name": string }; Returns: {
+              "created_at": string,
+"id": string,
+"name": string,
+"registration_open": boolean,
+"scoring_locked": boolean,
+"settings": NonNullable<Json>,
+"status": Database["public"]['Enums']["cycle_status"],
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "cycles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"event_participation":
+{ Args: { "p_event_id": string }; Returns: {
+              "members": number,"voters": number
+            }[]
+                           },
+"event_tallies":
+{ Args: { "p_event_id": string }; Returns: {
+              "rushee_id": string,"total": number
+            }[]
+                           },
 "is_allowed_email":
 { Args: { "p_email": string }; Returns: boolean
+                           },
+"register_rushee":
+{ Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
+              "created_at": string,
+"cycle_id": string,
+"id": string,
+"major": string,
+"prior_rushee_ids": (string)[],
+"registration_photo_path": string | null,
+"updated_at": string,
+"user_id": string,
+"year": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "rushees"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"registration_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "cycle_id": string,"cycle_name": string,"registration_open": boolean
+            }[]
                            },
 "request_active_access":
 { Args: { "p_full_name": string,"p_preferred_name"?: string }; Returns: {
@@ -157,6 +425,24 @@ isOneToOne: true
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_my_registration_photo":
+{ Args: { "p_path": string }; Returns: {
+              "created_at": string,
+"cycle_id": string,
+"id": string,
+"major": string,
+"prior_rushee_ids": (string)[],
+"registration_photo_path": string | null,
+"updated_at": string,
+"user_id": string,
+"year": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "rushees"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "set_new_initiate":
 { Args: { "p_member_id": string,"p_value": boolean }; Returns: {
               "approved_at": string | null,
@@ -174,10 +460,28 @@ isOneToOne: true
         to: "members"
         isOneToOne: true
         isSetofReturn: false
+      } },
+"update_my_rushee_profile":
+{ Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
+              "created_at": string,
+"cycle_id": string,
+"id": string,
+"major": string,
+"prior_rushee_ids": (string)[],
+"registration_photo_path": string | null,
+"updated_at": string,
+"user_id": string,
+"year": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "rushees"
+        isOneToOne: true
+        isSetofReturn: false
       } }
           }
           Enums: {
-            "member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked"
+            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","voting_state": "not_started"|"open"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -293,7 +597,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"]
+            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"voting_state": ["not_started", "open", "closed"]
           }
         }
 } as const

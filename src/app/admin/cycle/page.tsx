@@ -1,0 +1,163 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { CalendarPlus } from "lucide-react";
+import { MemberHeader } from "@/components/header";
+import { Badge, Card, EmptyState, List, Loading, Page, Section, cx, focusRing, type Tone } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/viewer";
+import { EVENT_COLUMNS, isLive, type CycleEvent } from "@/lib/data/cycle";
+import { RELEASED, VOTING, type ReleasedStatus } from "@/lib/status";
+import { createClient } from "@/lib/supabase/server";
+import { formatEventWhen, toLocalInput } from "@/lib/time";
+import { CreateCycleForm, CycleSettingsForm, CycleStatusButton, EventEditor, TemplateEditor } from "./forms";
+
+export default function CycleSetupPage(props: PageProps<"/admin/cycle">) {
+  return (
+    <Suspense fallback={<><MemberHeader isAdmin /><Page size="wide" title="Cycle setup"><Loading rows={5} /></Page></>}>
+      <CycleSetup searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+const CYCLE_TONE: Record<string, Tone> = { active: "success", draft: "warning", closed: "neutral" };
+const CYCLE_LABEL: Record<string, string> = { active: "Active", draft: "Draft", closed: "Closed" };
+const STATUS_ORDER: ReleasedStatus[] = [
+  "registered",
+  "invited_next_round",
+  "not_moving_forward",
+  "application_open",
+  "interview_booked",
+  "final_decision",
+];
+
+async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cycle">["searchParams"] }) {
+  await requireAdmin();
+  const { id } = await searchParams;
+  const supabase = await createClient();
+  const { data: cycles } = await supabase.from("cycles").select("*").order("created_at", { ascending: false });
+  const list = cycles ?? [];
+  const selected = list.find((c) => c.id === id) ?? list.find((c) => c.status === "active") ?? list[0];
+
+  if (!selected) {
+    return (
+      <>
+        <MemberHeader isAdmin />
+        <Page size="wide" title="Cycle setup">
+          <EmptyState icon={<CalendarPlus className="size-5" aria-hidden />} title="Create your first cycle">
+            <div className="mt-4 text-left"><CreateCycleForm /></div>
+          </EmptyState>
+        </Page>
+      </>
+    );
+  }
+
+  const [{ data: events }, { data: templates }] = await Promise.all([
+    supabase.from("events").select(EVENT_COLUMNS).eq("cycle_id", selected.id).order("round_number"),
+    supabase.from("status_templates").select("*").eq("cycle_id", selected.id),
+  ]);
+  const hasActive = list.some((c) => c.status === "active");
+  const now = new Date();
+
+  return (
+    <>
+      <MemberHeader isAdmin />
+      <Page size="wide" title="Cycle setup" description="Events, registration and what rushees see in their portal.">
+        {list.length > 1 && (
+          <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
+            {list.map((c) => (
+              <Link
+                key={c.id}
+                href={`/admin/cycle?id=${c.id}`}
+                aria-current={c.id === selected.id ? "page" : undefined}
+                className={cx(
+                  "flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors",
+                  c.id === selected.id ? "border-primary bg-accent-soft text-accent" : "border-border-strong bg-surface text-muted hover:text-foreground",
+                  focusRing,
+                )}
+              >
+                {c.name}
+                <span className={cx("size-1.5 rounded-full", c.status === "active" ? "bg-success" : c.status === "draft" ? "bg-warning" : "bg-subtle")} />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <Card className="mb-7 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-tight">{selected.name}</h2>
+              <Badge tone={CYCLE_TONE[selected.status]} dot>{CYCLE_LABEL[selected.status]}</Badge>
+            </div>
+            <p className="mt-0.5 text-sm text-muted">
+              {selected.status === "active"
+                ? selected.registration_open ? "Live. Registration is open." : "Live. Registration is closed."
+                : selected.status === "draft"
+                  ? hasActive ? "Draft. Close the active cycle before activating this one." : "Draft. Not visible to anyone but admins."
+                  : "Closed. Only admins can see it."}
+            </p>
+          </div>
+          {selected.status === "draft" && !hasActive && <CycleStatusButton id={selected.id} to="active" label="Activate" />}
+          {selected.status === "active" && <CycleStatusButton id={selected.id} to="closed" label="Close cycle" />}
+        </Card>
+
+        <div className="grid gap-x-6 lg:grid-cols-[1fr_1.4fr]">
+          <div>
+            <Section title="Settings">
+              <Card>
+                <CycleSettingsForm id={selected.id} name={selected.name} registrationOpen={selected.registration_open} />
+              </Card>
+            </Section>
+            <Section title="New cycle">
+              <Card>
+                <CreateCycleForm />
+              </Card>
+            </Section>
+          </div>
+          <div>
+            <Section title="Events" count={events?.length ?? 0}>
+              <List>
+                {((events ?? []) as CycleEvent[]).map((e) => {
+                  const live = isLive(e, now);
+                  return (
+                    <li key={e.id}>
+                      <EventEditor
+                        event={{
+                          id: e.id,
+                          round_number: e.round_number,
+                          name: e.name,
+                          location: e.location ?? "",
+                          starts_at: toLocalInput(e.starts_at),
+                          ends_at: toLocalInput(e.ends_at),
+                          voting_enabled: e.voting_enabled,
+                          vote_budget: e.vote_budget,
+                          summary: `${formatEventWhen(e.starts_at, e.ends_at, now)}${e.location ? ` · ${e.location}` : ""}`,
+                          badge: live
+                            ? { label: "Live", tone: "gold" }
+                            : e.voting_enabled
+                              ? { label: e.voting_state === "not_started" ? `${e.vote_budget} votes` : VOTING[e.voting_state].label, tone: VOTING[e.voting_state].tone }
+                              : null,
+                        }}
+                      />
+                    </li>
+                  );
+                })}
+              </List>
+            </Section>
+            <Section title="Status messages">
+              <List>
+                {STATUS_ORDER.map((s) => {
+                  const t = templates?.find((x) => x.status === s);
+                  if (!t) return null;
+                  return (
+                    <li key={t.id}>
+                      <TemplateEditor id={t.id} label={RELEASED[s].label} tone={RELEASED[s].tone} title={t.title} body={t.body} />
+                    </li>
+                  );
+                })}
+              </List>
+            </Section>
+          </div>
+        </div>
+      </Page>
+    </>
+  );
+}

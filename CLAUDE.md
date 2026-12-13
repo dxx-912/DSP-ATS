@@ -8,6 +8,7 @@ Applicant tracking system for UCLA Delta Sigma Pi rush. It replaces the current 
 - docs/data-model.md: tables and relationships
 - docs/access-control.md: security rules. Read this before touching any table, route or storage bucket.
 - docs/rubric.md: interview scoring rubric (seed data)
+- docs/design.md: design system (tokens, components, rushee vs member density). Build every screen on it.
 - docs/build-plan.md: phases. Work one phase at a time, meet its acceptance checks, then stop and summarize what you built and what you need from me.
 
 ## Stack

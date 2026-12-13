@@ -107,3 +107,54 @@ export async function visibleRows(client: Client, table: string) {
   if (error) return [];
   return data as Record<string, unknown>[];
 }
+
+// The active cycle, with registration open. Creates one if the database has none.
+export async function openActiveCycle(): Promise<{ id: string }> {
+  const svc = serviceClient();
+  const { data: existing } = await svc.from("cycles").select("id, registration_open").eq("status", "active").maybeSingle();
+  if (existing) {
+    if (!existing.registration_open) await svc.from("cycles").update({ registration_open: true }).eq("id", existing.id);
+    return { id: existing.id };
+  }
+  const { data, error } = await svc
+    .from("cycles")
+    .insert({ name: `Test ${randomUUID().slice(0, 6)}`, status: "active", registration_open: true })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const rounds = [1, 2, 3, 4, 5].map((n) => ({
+    cycle_id: data.id,
+    round_number: n,
+    name: `Round ${n}`,
+    starts_at: new Date(Date.now() + n * 86_400_000).toISOString(),
+    ends_at: new Date(Date.now() + n * 86_400_000 + 7_200_000).toISOString(),
+    voting_enabled: n <= 3,
+  }));
+  const { error: eventsError } = await svc.from("events").insert(rounds);
+  if (eventsError) throw eventsError;
+  return { id: data.id };
+}
+
+export const REGISTRATION = {
+  p_full_name: "Riley Rushee",
+  p_preferred_name: "Riley",
+  p_pronouns: "they/them",
+  p_phone: "(310) 555-0100",
+  p_year: "Second year",
+  p_major: "Economics",
+};
+
+// A user registered as a rushee in the active cycle, through the real registration function.
+export async function createRushee() {
+  await openActiveCycle();
+  const user = await createUser();
+  const { data, error } = await user.client.rpc("register_rushee", REGISTRATION);
+  if (error) throw error;
+  return { ...user, rushee: data };
+}
+
+// A tiny valid JPEG for storage tests.
+export const TINY_JPEG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "base64",
+);

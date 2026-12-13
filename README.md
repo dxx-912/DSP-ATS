@@ -9,12 +9,31 @@ Needs Node 24, pnpm, the Supabase CLI and Docker (OrbStack).
 ```bash
 pnpm install
 supabase start        # local stack on ports 5532x (another project uses 5432x)
-pnpm db:reset         # reapply migrations and seed 3 admins, 50 actives, 5 pending
-pnpm dev --port 3100
+pnpm db:reset         # reapply migrations and seed the demo cycle (about 90 seconds)
+pnpm dev:local        # the app on http://localhost:3100, pointed at local Supabase
 ```
 
-Sign in as any seed user (for example `seed.admin001@g.ucla.edu`). The code lands in
-Mailpit at http://127.0.0.1:55324.
+`pnpm dev:local` overrides `.env.local` with the local stack's keys. Plain `pnpm dev` uses
+`.env.local` (the hosted project), where the seed users do not exist.
+
+### Switching accounts
+
+In `pnpm dev:local`, a **DEV** pill sits in the bottom left corner. Open it to sign in instantly
+as a seeded admin, active, new initiate, pending member, rushee (with and without a photo) or a
+new user with no role. You can also type any seed email, like `seed.rushee042@g.ucla.edu`.
+It only renders when `NODE_ENV=development` and Supabase is local, accepts `seed.*` emails only,
+and is removed from production builds (`pnpm check:bundle` fails if it ships).
+
+### The demo cycle
+
+Winter 2027 is active and mid rush. Dates are relative to when you seed:
+Meet the Chapter was two days ago (voting closed), Social Night is tonight (check-in and voting
+open), Professional Night, Aftermath and Bid Interviews are upcoming. 200 rushees (190 with
+photos), 172 and 96 check-ins, votes from 49 and 31 members. Winter 2026 is a closed past cycle.
+Photos come from randomuser.me on first seed and are cached in `.seed-cache/`.
+
+The RLS tests share the local database and add `test.*` users and rushees. Run `pnpm db:reset`
+for a clean demo.
 
 | Command | What it does |
 |---|---|
@@ -30,11 +49,13 @@ Mailpit at http://127.0.0.1:55324.
 3. Use the helpers `private.is_admin()`, `private.is_member()`, `private.my_member_id()` in policies.
 4. Add tests in `tests/rls/`. The suite fails if any public table has RLS off or no policies, and checks that pending members see nothing in every table.
 5. Never use `'use cache'` on anything that reads user data.
+6. `events.checkin_code` is not granted to anyone. Select events with `EVENT_COLUMNS`, never `*`.
+7. Storage reads go through `signPhotos()` (10 minute signed URLs, created as the viewer so storage RLS applies).
 
 ## Hosted Supabase setup
 
 1. Create the project, then `supabase login` and `supabase link --project-ref <ref>`.
-2. `supabase db push` to apply migrations.
+2. `supabase db push` to apply migrations. Run it again after every new migration.
 3. Auth > Email Templates: in **Magic Link** and **Confirm signup**, show the code with `{{ .Token }}` (copy `supabase/templates/otp.html`).
 4. Auth > Providers > Email: OTP expiry 600 seconds.
 5. Auth > SMTP: use Resend. The built in sender only allows a few emails an hour, far too few for rush.

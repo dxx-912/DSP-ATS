@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Button, ErrorText, Input, Muted } from "@/components/ui";
+import { ArrowLeft, Mail } from "lucide-react";
+import { Button, ErrorText, Input, cx, focusRing } from "@/components/ui";
 import { sendCode, verifyCode, type LoginState } from "./actions";
 
 export function LoginForm() {
@@ -14,6 +15,10 @@ export function LoginForm() {
   if (!showCode) {
     return (
       <form action={(fd) => { setEditingEmail(false); emailAction(fd); }} className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Sign in</h2>
+          <p className="mt-0.5 text-sm text-muted">We will email you a 6 digit code.</p>
+        </div>
         <Input
           label="UCLA email"
           name="email"
@@ -26,7 +31,7 @@ export function LoginForm() {
           autoFocus
         />
         <ErrorText>{emailState.error}</ErrorText>
-        <Button type="submit" disabled={sending} className="w-full">
+        <Button type="submit" size="lg" disabled={sending} className="w-full">
           {sending ? "Sending..." : "Send code"}
         </Button>
       </form>
@@ -35,10 +40,18 @@ export function LoginForm() {
 
   return (
     <form action={codeAction} className="space-y-4">
-      <Muted>We sent a 6 digit code to {emailState.email}.</Muted>
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+          <Mail className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-tight">Check your email</h2>
+          <p className="mt-0.5 text-sm break-words text-muted">Code sent to {emailState.email}</p>
+        </div>
+      </div>
       <input type="hidden" name="email" value={emailState.email} />
       <Input
-        label="Code"
+        label="6 digit code"
         name="token"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -46,13 +59,18 @@ export function LoginForm() {
         maxLength={7}
         required
         autoFocus
-        className="tracking-[0.3em]"
+        className="tabular text-center text-xl tracking-[0.4em]"
       />
       <ErrorText>{codeState.error}</ErrorText>
-      <Button type="submit" disabled={verifying} className="w-full">
+      <Button type="submit" size="lg" disabled={verifying} className="w-full">
         {verifying ? "Checking..." : "Sign in"}
       </Button>
-      <button type="button" onClick={() => setEditingEmail(true)} className="w-full text-sm text-muted underline">
+      <button
+        type="button"
+        onClick={() => setEditingEmail(true)}
+        className={cx("mx-auto flex items-center gap-1.5 rounded text-sm text-muted transition-colors hover:text-foreground", focusRing)}
+      >
+        <ArrowLeft className="size-3.5" aria-hidden />
         Use a different email
       </button>
     </form>

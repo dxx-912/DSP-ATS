@@ -11,7 +11,7 @@ const NOT_UCLA = "Use your UCLA email (ending in ucla.edu or g.ucla.edu).";
 
 export async function sendCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = emailSchema.safeParse(formData.get("email"));
-  if (!parsed.success) return { step: "email", error: "Enter a valid email." };
+  if (!parsed.success) return { step: "email", error: "Enter a valid email" };
   const email = parsed.data;
 
   const supabase = await createClient();
@@ -32,8 +32,8 @@ export async function sendCode(_prev: LoginState, formData: FormData): Promise<L
 export async function verifyCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const email = emailSchema.safeParse(formData.get("email"));
   const token = String(formData.get("token") ?? "").replace(/\s/g, "");
-  if (!email.success) return { step: "email", error: "Enter your email again." };
-  if (!/^\d{6}$/.test(token)) return { step: "code", email: email.data, error: "Enter the 6 digit code." };
+  if (!email.success) return { step: "email", error: "Enter your email again" };
+  if (!/^\d{6}$/.test(token)) return { step: "code", email: email.data, error: "Enter the 6 digit code" };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ email: email.data, token, type: "email" });

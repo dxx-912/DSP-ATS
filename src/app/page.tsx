@@ -22,6 +22,6 @@ async function RouteByRole(): Promise<ReactNode> {
   const status = viewer.member?.status;
   if (status === "approved") redirect("/home");
   if (status === "pending" || status === "revoked") redirect("/pending");
-  // Phase 1: a rushee in the active cycle goes to the rushee portal here.
+  if (viewer.rushee) redirect("/portal");
   redirect("/welcome");
 }

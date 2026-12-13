@@ -1,19 +1,75 @@
-import Link from "next/link";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { ArrowLeft, CalendarClock } from "lucide-react";
 import { Header } from "@/components/header";
-import { Card, Muted, Page } from "@/components/ui";
+import { RusheeProfileForm } from "@/components/rushee/profile-form";
+import { Card, EmptyState, Loading, Page, TextLink } from "@/components/ui";
+import { requireViewer } from "@/lib/auth/viewer";
+import { createClient } from "@/lib/supabase/server";
+import { registerRushee } from "./actions";
 
-// Phase 1 replaces this with registration for the active cycle.
 export default function RusheeRegistrationPage() {
   return (
     <>
       <Header />
-      <Page title="Rush registration">
-        <Card className="space-y-2">
-          <p className="font-medium">Registration is not open yet.</p>
-          <Muted>Check back when rush starts. You will sign in with the same UCLA email.</Muted>
-        </Card>
-        <Link href="/welcome" className="mt-4 block text-sm text-muted underline">Back</Link>
+      <Page>
+        <Suspense fallback={<Loading rows={4} />}>
+          <Registration />
+        </Suspense>
       </Page>
+    </>
+  );
+}
+
+async function Registration() {
+  const viewer = await requireViewer();
+  if (viewer.rushee) redirect("/portal");
+  if (viewer.member) redirect("/");
+
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("registration_status");
+  const reg = data?.[0];
+
+  if (!reg?.registration_open) {
+    return (
+      <>
+        <EmptyState icon={<CalendarClock className="size-5" aria-hidden />} title="Registration is not open yet">
+          Check back when rush starts. You will sign in with the same UCLA email.
+        </EmptyState>
+        <TextLink href="/welcome" className="mt-5 inline-flex items-center gap-1.5 text-sm text-muted">
+          <ArrowLeft className="size-4" aria-hidden /> Back
+        </TextLink>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="mb-6">
+        <p className="text-sm font-medium text-gold-ink">{reg.cycle_name} rush</p>
+        <h1 className="mt-1 font-display text-4xl leading-tight tracking-tight">Nice to meet you.</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Tell us a little about yourself. It takes about a minute, and you can edit it later.
+        </p>
+      </div>
+      <Card className="p-5">
+        <RusheeProfileForm
+          action={registerRushee}
+          email={viewer.email}
+          defaults={{
+            fullName: viewer.profile?.full_name,
+            preferredName: viewer.profile?.preferred_name,
+            pronouns: viewer.profile?.pronouns,
+            phone: viewer.profile?.phone,
+          }}
+          submitLabel="Register for rush"
+          pendingLabel="Registering..."
+          requirePhoto
+        />
+      </Card>
+      <p className="mt-4 text-center text-xs leading-relaxed text-muted">
+        Only Delta Sigma Pi members can see your profile and photo.
+      </p>
     </>
   );
 }
