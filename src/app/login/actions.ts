@@ -17,7 +17,8 @@ export async function sendCode(_prev: LoginState, formData: FormData): Promise<L
   const supabase = await createClient();
 
   // Friendly early check. The database trigger on auth.users is what enforces it.
-  const { data: allowed } = await supabase.rpc("is_allowed_email", { p_email: email });
+  const { data: allowed, error: checkError } = await supabase.rpc("is_allowed_email", { p_email: email });
+  if (checkError) return { step: "email", email, error: "Could not reach the server. Try again." };
   if (!allowed) return { step: "email", email, error: NOT_UCLA };
 
   const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
