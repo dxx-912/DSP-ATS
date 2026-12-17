@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import { Button, ErrorText, List, Select } from "@/components/ui";
 import { newCode, setCheckInOpen, setDoorActive, type CheckInAdminState } from "./actions";
 
@@ -73,16 +72,4 @@ export function DoorActives({ picked, others }: { picked: { id: string; name: st
       <ErrorText>{state.error}</ErrorText>
     </div>
   );
-}
-
-// Keeps the count current while this page is up at the door.
-export function LiveRefresh() {
-  const router = useRouter();
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 10_000);
-    return () => clearInterval(t);
-  }, [router]);
-  return null;
 }

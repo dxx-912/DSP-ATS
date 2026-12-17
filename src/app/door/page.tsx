@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { DoorOpen } from "lucide-react";
-import { LiveRefresh } from "@/app/admin/check-in/controls";
+import { LiveRefresh } from "@/components/live-refresh";
 import { ManualCheckIn } from "@/components/door/manual-check-in";
 import { MemberHeader } from "@/components/header";
 import { EmptyState, Loading, Page } from "@/components/ui";

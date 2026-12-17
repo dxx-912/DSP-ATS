@@ -42,7 +42,9 @@ async function Home() {
   }
 
   const { cycle, events, now } = active;
-  const featured = currentOrNextEvent(events, now) ?? events[events.length - 1];
+  const voting = events.find((e) => e.voting_enabled && e.voting_state === "open");
+  // The round taking votes comes first, even after its event has ended.
+  const featured = voting ?? currentOrNextEvent(events, now) ?? events[events.length - 1];
 
   const weekAgo = daysAgo(7, now);
   const [rusheeCount, newThisWeek, checkInCounts, pendingCount, participation, myVotes, recent] = await Promise.all([
@@ -98,6 +100,12 @@ async function Home() {
             participation={participation}
             myVotes={myVotes}
           />
+        )}
+
+        {voting && (
+          <ButtonLink href="/vote" size="lg" className="mt-4 w-full">
+            {myVotes < voting.vote_budget ? `Vote, ${voting.vote_budget - myVotes} left` : "Change your votes"}
+          </ButtonLink>
         )}
 
         <div className="mt-4 mb-7 grid grid-cols-2 gap-3 md:grid-cols-4">

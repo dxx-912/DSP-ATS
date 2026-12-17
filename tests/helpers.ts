@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import type { Database } from "@/lib/database.types";
+import type { Stage } from "@/lib/test-cycles/config";
+import { populate } from "@/lib/test-cycles/engine";
 
 export type Client = SupabaseClient<Database>;
 
@@ -163,3 +165,62 @@ export const TINY_JPEG = Buffer.from(
   "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
   "base64",
 );
+
+// A committed test cycle with real accounts, for tests that need many people acting at
+// once. The admin is put in admin view, so every function works on this cycle.
+// Remove it with admin.client.rpc("delete_test_cycle").
+export async function createTestCycle(
+  admin: TestUser,
+  { stage, rushees, actives, seed = 1 }: { stage: Stage; rushees: number; actives: number; seed?: number },
+) {
+  const { data, error } = await admin.client.rpc("create_test_cycle", { p_name: `Test ${randomUUID().slice(0, 8)}`, p_config: {} });
+  if (error) throw error;
+  await populate(serviceClient(), data.id, { name: data.name, rushees, actives, stage, seed }, { photos: false });
+  const focus = await admin.client.rpc("set_test_focus", { p_cycle_id: data.id });
+  if (focus.error) throw focus.error;
+  await runSql(
+    `update auth.users set encrypted_password = extensions.crypt($2, extensions.gen_salt('bf', 4))
+      where id in (select user_id from public.test_personas where cycle_id = $1)`,
+    [data.id, PASSWORD],
+  );
+  return data.id;
+}
+
+export type Persona = TestUser & { key: string | null; kind: string; memberId: string | null; rusheeId: string | null };
+
+// The people in a test cycle, each signed in as themselves.
+export async function personas(cycleId: string, kind: "active" | "rushee" | "pending", limit = 1000): Promise<Persona[]> {
+  const { data, error } = await serviceClient()
+    .from("test_personas")
+    .select("user_id, email, persona_key, kind, profiles(members(id), rushees(id))")
+    .eq("cycle_id", cycleId)
+    .eq("kind", kind)
+    .order("sort")
+    .limit(limit);
+  if (error) throw error;
+  const rows = data as unknown as { user_id: string; email: string; persona_key: string | null; kind: string; profiles: { members: { id: string } | null; rushees: { id: string }[] } }[];
+  const out: Persona[] = [];
+  for (let i = 0; i < rows.length; i += 10) {
+    out.push(
+      ...(await Promise.all(
+        rows.slice(i, i + 10).map(async (p) => {
+          const client = anonClient();
+          const { error: signInError } = await client.auth.signInWithPassword({ email: p.email, password: PASSWORD });
+          if (signInError) throw signInError;
+          return { id: p.user_id, email: p.email, client, key: p.persona_key, kind: p.kind, memberId: p.profiles.members?.id ?? null, rusheeId: p.profiles.rushees[0]?.id ?? null };
+        }),
+      )),
+    );
+  }
+  return out;
+}
+
+export async function runSql<T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, params: unknown[] = []) {
+  const db = new pg.Client({ connectionString: env().dbUrl });
+  await db.connect();
+  try {
+    return (await db.query<T>(sql, params)).rows;
+  } finally {
+    await db.end();
+  }
+}

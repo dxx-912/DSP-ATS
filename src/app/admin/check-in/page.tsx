@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { DoorOpen } from "lucide-react";
 import { ManualCheckIn } from "@/components/door/manual-check-in";
 import { MemberHeader } from "@/components/header";
+import { LiveRefresh } from "@/components/live-refresh";
 import { Badge, ButtonLink, Card, EmptyState, List, Loading, Page, Section } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
 import { getActiveCycle } from "@/lib/data/cycle";
 import { createClient } from "@/lib/supabase/server";
 import { formatEventWhen } from "@/lib/time";
-import { DoorActives, LiveRefresh, OpenButton, OpenEventControls } from "./controls";
+import { DoorActives, OpenButton, OpenEventControls } from "./controls";
 
 export default function CheckInPage() {
   return (

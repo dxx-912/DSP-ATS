@@ -1,39 +1,21 @@
 // The screens actives and rushees use at events, in a real browser at phone size.
 import { randomUUID } from "node:crypto";
-import { createServerClient } from "@supabase/ssr";
-import { chromium, type Browser, type Page } from "playwright-core";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PASSWORD, createMember, createRushee, openActiveCycle, serviceClient } from "../helpers";
+import { createMember, createRushee, openActiveCycle, serviceClient } from "../helpers";
+import { WIDTH, closeBrowser, main, openBrowser, phone, type Person } from "./browser";
 
-const WIDTH = 390;
 // People from earlier runs stay in the database, so names are new each time.
 const TAG = randomUUID().slice(0, 6);
 const svc = serviceClient();
-let browser: Browser;
 let cycleId: string;
 let events: { id: string; round_number: number; name: string; starts_at: string | null; ends_at: string | null; location: string | null; checkin_open: boolean; checkin_code: string | null }[];
 let selfie: Buffer;
 
-type Person = { id: string; email: string };
 const people: Record<"admin" | "active" | "door" | "pending", Awaited<ReturnType<typeof createMember>>> = {} as never;
 let rushee: Awaited<ReturnType<typeof createRushee>>;
 
-// A phone signed in as this person.
-async function phone(who: Person): Promise<Page> {
-  const jar = new Map<string, string>();
-  const client = createServerClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_PUBLISHABLE_KEY!, {
-    cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (all) => all.forEach((c) => jar.set(c.name, c.value)) },
-  });
-  const { error } = await client.auth.signInWithPassword({ email: who.email, password: PASSWORD });
-  if (error) throw error;
-  const context = await browser.newContext({ baseURL: process.env.PHONE_TEST_URL, viewport: { width: WIDTH, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await context.addCookies([...jar].map(([name, value]) => ({ name, value, url: process.env.PHONE_TEST_URL! })));
-  context.setDefaultTimeout(15_000);
-  return context.newPage();
-}
 const round = (n: number) => events.find((e) => e.round_number === n)!;
-const main = (p: Page) => p.locator("main:visible");
 
 async function openCheckIn(n: number) {
   await svc.from("events").update({ checkin_open: false }).eq("cycle_id", cycleId);
@@ -62,12 +44,12 @@ beforeAll(async () => {
   ]);
   await svc.from("door_actives").insert({ cycle_id: cycleId, member_id: people.door.member.id });
   selfie = await sharp({ create: { width: 1600, height: 2000, channels: 3, background: "#7a5" } }).jpeg().toBuffer();
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  await openBrowser();
 });
 
 // Put the shared cycle back the way it was.
 afterAll(async () => {
-  await browser?.close();
+  await closeBrowser();
   for (const { id, starts_at, ends_at, location, checkin_open, checkin_code } of events ?? []) {
     await svc.from("events").update({ starts_at, ends_at, location, checkin_open, checkin_code }).eq("id", id);
   }
@@ -77,8 +59,8 @@ describe("screens fit a phone", () => {
   it("no screen is wider than the phone", async () => {
     await openCheckIn(2);
     const screens: [Person, string[]][] = [
-      [people.admin, ["/home", "/rushees", `/rushees/${rushee.rushee.id}`, "/admin/cycle", "/admin/check-in", "/admin/members", "/admin/test-cycles"]],
-      [people.door, ["/home", "/door"]],
+      [people.admin, ["/home", "/rushees", `/rushees/${rushee.rushee.id}`, "/vote", "/admin", "/admin/rounds", "/admin/cycle", "/admin/check-in", "/admin/members", "/admin/test-cycles"]],
+      [people.door, ["/home", "/vote", "/door"]],
       [rushee, ["/portal", "/portal/profile"]],
     ];
     const widths: Record<string, number> = {};

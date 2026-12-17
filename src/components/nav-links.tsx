@@ -2,17 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, DoorOpen, FlaskConical, House, ShieldCheck, Users } from "lucide-react";
+import { CalendarDays, DoorOpen, Ellipsis, FlaskConical, House, ListOrdered, ShieldCheck, Users, Vote, type LucideIcon } from "lucide-react";
 import { cx, focusRing } from "@/components/ui";
 
-const ITEMS = [
+type Item = { href: string; label: string; icon: LucideIcon; admin: boolean; door?: boolean; more?: boolean };
+
+const ITEMS: Item[] = [
   { href: "/home", label: "Home", icon: House, admin: false },
   { href: "/rushees", label: "Rushees", icon: Users, admin: false },
+  { href: "/vote", label: "Vote", icon: Vote, admin: false },
   { href: "/door", label: "Door", icon: DoorOpen, admin: false, door: true },
   { href: "/admin/check-in", label: "Check-in", icon: DoorOpen, admin: true },
-  { href: "/admin/cycle", label: "Cycle", icon: CalendarDays, admin: true },
-  { href: "/admin/members", label: "Members", icon: ShieldCheck, admin: true },
-  { href: "/admin/test-cycles", label: "Testing", icon: FlaskConical, admin: true },
+  { href: "/admin/rounds", label: "Rounds", icon: ListOrdered, admin: true },
+  // Phones have room for six tabs. These three sit behind More there.
+  { href: "/admin/cycle", label: "Cycle", icon: CalendarDays, admin: true, more: true },
+  { href: "/admin/members", label: "Members", icon: ShieldCheck, admin: true, more: true },
+  { href: "/admin/test-cycles", label: "Testing", icon: FlaskConical, admin: true, more: true },
 ];
 
 function useItems(isAdmin: boolean, door: boolean) {
@@ -49,7 +54,11 @@ export function TopNav({ isAdmin, door }: { isAdmin: boolean; door: boolean }) {
 
 // Phones: a fixed tab bar within thumb reach.
 export function BottomNav({ isAdmin, door }: { isAdmin: boolean; door: boolean }) {
-  const items = useItems(isAdmin, door);
+  const path = usePathname();
+  const all = useItems(isAdmin, door);
+  const behindMore = all.filter((i) => i.more);
+  const items = all.filter((i) => !i.more);
+  if (behindMore.length) items.push({ href: "/admin", label: "More", icon: Ellipsis, admin: true, active: path === "/admin" || behindMore.some((i) => i.active) });
   return (
     <nav
       aria-label="Main"

@@ -263,6 +263,32 @@ isOneToOne: true
       referencedColumns: ["user_id"]
     }
                   ]
+                },"vote_ballots": {
+                  Row: {
+                    "created_at": string,"event_id": string,"revision": number,"save_id": string | null,"updated_at": string,"voted": boolean,"voter_member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"event_id": string,"revision"?: number,"save_id"?: string | null,"updated_at"?: string,"voted"?: boolean,"voter_member_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"event_id"?: string,"revision"?: number,"save_id"?: string | null,"updated_at"?: string,"voted"?: boolean,"voter_member_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "vote_ballots_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "vote_ballots_voter_member_id_fkey"
+      columns: ["voter_member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"votes": {
                   Row: {
                     "count": number,"created_at": string,"event_id": string,"id": string,"rushee_id": string,"updated_at": string,"voter_member_id": string
@@ -360,6 +386,9 @@ isOneToOne: false
 "can_run_door":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"cast_votes":
+{ Args: { "p_event_id": string,"p_revision": number,"p_save_id": string,"p_voter": string,"p_votes": Json }; Returns: Json
+                           },
 "check_in":
 { Args: { "p_code": string,"p_photo_path"?: string }; Returns: boolean
                            },
@@ -383,6 +412,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"close_voting":
+{ Args: { "p_event_id": string }; Returns: undefined
+                           },
 "create_cycle":
 { Args: { "p_name": string }; Returns: {
               "activated_at": string | null,
@@ -463,6 +495,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "cycle_id": string,"cycle_name": string,"mode": string,"persona_kind": Database["public"]['Enums']["test_persona_kind"],"persona_label": string
             }[]
+                           },
+"open_voting":
+{ Args: { "p_event_id": string }; Returns: undefined
                            },
 "readable_photos":
 { Args: { "p_paths": (string)[] }; Returns: string[]
@@ -596,6 +631,9 @@ isOneToOne: false
       } },
 "set_test_focus":
 { Args: { "p_cycle_id": string }; Returns: undefined
+                           },
+"set_vote_exception":
+{ Args: { "p_event_id": string,"p_on": boolean,"p_rushee_id": string }; Returns: undefined
                            },
 "undo_check_in":
 { Args: { "p_event_id": string,"p_rushee_id": string }; Returns: string
