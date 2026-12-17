@@ -7,6 +7,8 @@ import { parseProfile, photoFrom, saveRegistrationPhoto, toRpcArgs, type Profile
 export async function registerRushee(_prev: ProfileFormState, formData: FormData): Promise<ProfileFormState> {
   const { data, fieldErrors } = parseProfile(formData);
   if (!data) return { fieldErrors };
+  const photo = photoFrom(formData);
+  if (!photo) return { error: "Add a photo so actives can remember you." };
 
   const supabase = await createClient();
   const { data: rushee, error } = await supabase.rpc("register_rushee", toRpcArgs(data));
@@ -18,8 +20,7 @@ export async function registerRushee(_prev: ProfileFormState, formData: FormData
   }
 
   // Registration counts even if the photo fails. The portal asks for it again.
-  const photo = photoFrom(formData);
-  if (photo) await saveRegistrationPhoto(supabase, rushee.cycle_id, rushee.id, photo);
+  await saveRegistrationPhoto(supabase, rushee.cycle_id, rushee.id, photo);
 
   redirect("/portal?welcome=1");
 }

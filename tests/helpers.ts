@@ -111,7 +111,12 @@ export async function visibleRows(client: Client, table: string) {
 // The active cycle, with registration open. Creates one if the database has none.
 export async function openActiveCycle(): Promise<{ id: string }> {
   const svc = serviceClient();
-  const { data: existing } = await svc.from("cycles").select("id, registration_open").eq("status", "active").maybeSingle();
+  const { data: existing } = await svc
+    .from("cycles")
+    .select("id, registration_open")
+    .eq("status", "active")
+    .eq("is_test", false)
+    .maybeSingle();
   if (existing) {
     if (!existing.registration_open) await svc.from("cycles").update({ registration_open: true }).eq("id", existing.id);
     return { id: existing.id };

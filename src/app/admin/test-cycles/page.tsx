@@ -1,0 +1,237 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { FlaskConical } from "lucide-react";
+import { MemberHeader } from "@/components/header";
+import { TestViewSwitch } from "@/components/test-view-switch";
+import { Avatar, Badge, Card, EmptyState, List, Loading, Page, Section, Stat, cx, focusRing, type Tone } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/viewer";
+import { EVENT_COLUMNS, type CycleEvent } from "@/lib/data/cycle";
+import { createClient } from "@/lib/supabase/server";
+import { FIXED_PERSONAS, STAGE_INFO, readConfig, type PersonaKind } from "@/lib/test-cycles/config";
+import { CreateTestCycleForm, CycleControls, ViewAsButton } from "./controls";
+
+// Creating a large test cycle makes hundreds of accounts. Give the action room.
+export const maxDuration = 300;
+
+export default function TestCyclesPage(props: PageProps<"/admin/test-cycles">) {
+  return (
+    <Suspense fallback={<><MemberHeader isAdmin /><Page size="wide" title="Test cycles"><Loading rows={5} /></Page></>}>
+      <TestCycles searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+type PersonaRow = {
+  user_id: string;
+  kind: PersonaKind;
+  persona_key: string | null;
+  label: string | null;
+  sort: number;
+  profiles: {
+    full_name: string | null;
+    preferred_name: string | null;
+    email: string;
+    members: { status: string; is_new_initiate: boolean } | null;
+    rushees: {
+      id: string;
+      rushee_pipeline: { current_round: number; internal_status: string } | null;
+      rushee_releases: { released_status: string } | null;
+    }[];
+  } | null;
+};
+
+const KIND_LABEL: Record<PersonaKind, string> = { rushee: "Rushee", active: "Active", pending: "Pending", new_user: "New user" };
+const KIND_TONE: Record<PersonaKind, Tone> = { rushee: "gold", active: "purple", pending: "warning", new_user: "neutral" };
+
+function personaStatus(p: PersonaRow): { label: string; tone: Tone } | null {
+  const pipeline = p.profiles?.rushees?.[0]?.rushee_pipeline;
+  if (pipeline) {
+    if (pipeline.internal_status === "cut") return { label: "Cut", tone: "neutral" };
+    return { label: `Round ${pipeline.current_round}`, tone: "success" };
+  }
+  if (p.kind === "active") return p.profiles?.members?.is_new_initiate ? { label: "NIB", tone: "info" } : null;
+  if (p.kind === "new_user") return { label: "No role yet", tone: "neutral" };
+  return null;
+}
+
+function PersonaItem({ p }: { p: PersonaRow }) {
+  const name = p.profiles?.preferred_name || p.profiles?.full_name || p.profiles?.email.split("@")[0] || "Persona";
+  const status = personaStatus(p);
+  // Outside the fixed scenarios, an active's label is their e-board position.
+  const position = p.kind === "active" && !p.persona_key ? p.label : null;
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <Avatar name={name} size="sm" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="truncate text-sm font-medium">{name}</span>
+          <Badge tone={KIND_TONE[p.kind]}>{KIND_LABEL[p.kind]}</Badge>
+          {position && <Badge tone="gold">{position}</Badge>}
+          {status && <Badge tone={status.tone}>{status.label}</Badge>}
+        </div>
+        {p.label && !position && <p className="mt-0.5 truncate text-xs text-muted">{p.label}</p>}
+      </div>
+      <ViewAsButton userId={p.user_id} name={name} />
+    </li>
+  );
+}
+
+async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/test-cycles">["searchParams"] }) {
+  await requireAdmin();
+  const { id } = await searchParams;
+  const supabase = await createClient();
+
+  const [{ data: cycles }, { data: ctx }] = await Promise.all([
+    supabase.from("cycles").select("id, name, status, test_config, created_at").eq("is_test", true).order("created_at", { ascending: false }),
+    supabase.rpc("my_test_context"),
+  ]);
+  const list = cycles ?? [];
+  const selected = list.find((c) => c.id === id) ?? list[0];
+  const focusId = ctx?.find((c) => c.mode === "admin_focus")?.cycle_id ?? null;
+  const suggestedName = `Test ${list.length + 1}`;
+
+  const header = <MemberHeader isAdmin />;
+  const description = "Fake rush cycles to try every screen as a rushee, an active or an admin. Real users never see them.";
+
+  if (!selected) {
+    return (
+      <>
+        {header}
+        <Page size="wide" title="Test cycles" description={description}>
+          <EmptyState icon={<FlaskConical className="size-5" aria-hidden />} title="No test cycles yet">
+            Create one with fake rushees and the real list of actives, starting at any point in rush.
+          </EmptyState>
+          <Section title="New test cycle" className="mt-7">
+            <Card><CreateTestCycleForm suggestedName={suggestedName} /></Card>
+          </Section>
+        </Page>
+      </>
+    );
+  }
+
+  const config = readConfig(selected.test_config);
+  const stage = STAGE_INFO[config.stage];
+
+  const [{ data: personaData }, { data: eventData }] = await Promise.all([
+    supabase
+      .from("test_personas")
+      .select(
+        "user_id, kind, persona_key, label, sort, profiles(full_name, preferred_name, email, members(status, is_new_initiate), rushees(id, rushee_pipeline(current_round, internal_status), rushee_releases(released_status)))",
+      )
+      .eq("cycle_id", selected.id)
+      .not("user_id", "is", null)
+      .order("sort"),
+    supabase.from("events").select(EVENT_COLUMNS).eq("cycle_id", selected.id).order("round_number"),
+  ]);
+  const personas = (personaData ?? []) as unknown as PersonaRow[];
+  const events = (eventData ?? []) as CycleEvent[];
+  const liveEvent = stage.liveRound ? events.find((e) => e.round_number === stage.liveRound) : undefined;
+
+  const [checkedIn, participation] = liveEvent
+    ? await Promise.all([
+        supabase.from("check_ins").select("id", { count: "exact", head: true }).eq("event_id", liveEvent.id).then((r) => r.count ?? 0),
+        supabase.rpc("event_participation", { p_event_id: liveEvent.id }).then((r) => r.data?.[0] ?? null),
+      ])
+    : [null, null];
+
+  const fixedOrder = new Map(FIXED_PERSONAS.map((p, i) => [p.key, i]));
+  const fixed = personas.filter((p) => p.persona_key && fixedOrder.has(p.persona_key));
+  const bulkActives = personas.filter((p) => !p.persona_key && p.kind === "active");
+  const bulkRushees = personas.filter((p) => !p.persona_key && p.kind === "rushee");
+  const rusheeCount = personas.filter((p) => p.kind === "rushee").length;
+  const inPipeline = personas.filter((p) => p.profiles?.rushees?.[0]?.rushee_pipeline?.internal_status === "active").length;
+  const activeCount = personas.filter((p) => p.kind === "active").length;
+
+  return (
+    <>
+      {header}
+      <Page size="wide" title="Test cycles" description={description}>
+        <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
+          {list.map((c) => (
+            <Link
+              key={c.id}
+              href={`/admin/test-cycles?id=${c.id}`}
+              aria-current={c.id === selected.id ? "page" : undefined}
+              className={cx(
+                "flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors",
+                c.id === selected.id ? "border-primary bg-accent-soft text-accent" : "border-border-strong bg-surface text-muted hover:text-foreground",
+                focusRing,
+              )}
+            >
+              {c.name}
+              {c.id === focusId && <span className="size-1.5 rounded-full bg-gold" aria-label="Admin view on" />}
+            </Link>
+          ))}
+          <Link
+            href="#new"
+            className={cx("flex h-9 shrink-0 items-center rounded-full border border-dashed border-border-strong px-3.5 text-sm text-muted hover:text-foreground", focusRing)}
+          >
+            New
+          </Link>
+        </div>
+
+        <Section title={`View ${selected.name} as`}>
+          <TestViewSwitch cycleId={selected.id} current={focusId === selected.id ? "admin" : null} large />
+        </Section>
+
+        <Card className="mb-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight">{selected.name}</h2>
+                <Badge tone={stage.liveRound ? "gold" : "purple"} dot pulse={Boolean(stage.liveRound)}>{stage.label}</Badge>
+              </div>
+              <p className="mt-0.5 text-sm text-muted">{stage.detail}</p>
+              <p className="tabular mt-0.5 text-xs text-subtle">Seed {config.seed}</p>
+            </div>
+          </div>
+          <CycleControls cycleId={selected.id} stage={config.stage} />
+        </Card>
+
+        <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Rushees" value={rusheeCount} sub={`${inPipeline} still in`} />
+          <Stat label="Actives" value={activeCount} />
+          <Stat label="Checked in tonight" value={liveEvent ? (checkedIn ?? 0) : "None"} tone={liveEvent ? "gold" : undefined} />
+          <Stat
+            label="Voted tonight"
+            value={participation ? `${participation.voters}/${participation.members}` : "None"}
+          />
+        </div>
+
+        <Section title="Personas" count={fixed.length}>
+          <p className="mb-2 text-sm text-muted">
+            The same scenarios in every test cycle. View as one to see exactly what they see. Use the buttons in the banner to switch or exit.
+          </p>
+          <List>
+            {fixed
+              .sort((a, b) => fixedOrder.get(a.persona_key!)! - fixedOrder.get(b.persona_key!)!)
+              .map((p) => <PersonaItem key={p.user_id} p={p} />)}
+          </List>
+        </Section>
+
+        <Section title="Other actives" count={bulkActives.length}>
+          <details>
+            <summary className={cx("mb-2 cursor-pointer text-sm text-accent", focusRing)}>Show actives</summary>
+            <List>
+              {bulkActives.map((p) => <PersonaItem key={p.user_id} p={p} />)}
+            </List>
+          </details>
+        </Section>
+
+        <Section title="Other rushees" count={bulkRushees.length}>
+          <details>
+            <summary className={cx("mb-2 cursor-pointer text-sm text-accent", focusRing)}>Show generated rushees</summary>
+            <List>
+              {bulkRushees.map((p) => <PersonaItem key={p.user_id} p={p} />)}
+            </List>
+          </details>
+        </Section>
+
+        <Section title="New test cycle" className="scroll-mt-20">
+          <div id="new" />
+          <Card><CreateTestCycleForm suggestedName={suggestedName} /></Card>
+        </Section>
+      </Page>
+    </>
+  );
+}

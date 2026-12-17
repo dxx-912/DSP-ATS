@@ -38,7 +38,7 @@ There is no waitlist, and bids are never declined.
 ### F1. Accounts and roles
 - Sign in with a UCLA email only.
 - After first sign in, the user chooses "I'm rushing" or "I'm an active".
-- "I'm rushing" creates a rushee record in the current cycle, only while registration is open.
+- "I'm rushing" creates a rushee record in the current cycle, only while registration is open. Prospective rushees are told on Instagram and by email to register before rush starts.
 - "I'm an active" creates a pending membership. An admin must approve it before the user sees any rushee data.
 - Admins can promote actives to admin, revoke access and flag actives as new initiates (used for rejection calls).
 - The first admin is set by a seed or environment variable.
@@ -50,19 +50,20 @@ There is no waitlist, and bids are never declined.
 - Only one cycle is active at a time.
 
 ### F3. Rushee registration and profile
+- All info and the photo are collected before rush starts. Admins turn registration off when rush begins.
 - Fields: full name, preferred name, pronouns (optional), year, major, phone, UCLA email (from auth), registration photo.
 - Rushees can edit their own profile until Round 3.
 - The rushee portal shows their profile, their released status, and next steps (event details, application, interview booking).
 
 ### F4. Event check-in
-- Primary flow: the rushee opens the portal at the door, enters the event code shown at the entrance, and takes a photo with their phone camera. The photo is stored on that check-in, so actives can recognize them by what they wore that night.
+- Primary flow: the rushee signs in at the door and enters the event code shown at the entrance. Nothing else is asked for, since their profile and photo are already done.
 - Event codes are short, only valid while an admin has check-in open for that event, and an admin can rotate them.
-- Fallback flow: an admin or designated door active searches the rushee by name and checks them in manually, optionally taking the photo.
+- Fallback flow: an admin or designated door active searches the rushee by name and checks them in manually.
 - Only rushees still in the pipeline can check in to a given round.
 - Admin view: live count of who has checked in.
 
 ### F5. Gallery and rushee profile (active view)
-- Mobile gallery of rushees in the current round with photo and name, searchable by name. The photo shown is that event's check-in photo, falling back to the registration photo.
+- Mobile gallery of rushees in the current round with photo and name, searchable by name. The photo shown is the registration photo.
 - The profile page has everything in one place: photos, basic info, attendance per event, vote totals per closed round, comments, application (minus transcript), interview evaluations once scoring is locked, re-rusher badge, and pipeline status.
 - Admins also see the transcript and the audit history for that rushee.
 

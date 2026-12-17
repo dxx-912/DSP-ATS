@@ -78,7 +78,7 @@ async function Choice() {
             reg?.registration_open ? (
               <Badge tone="success" dot>Open</Badge>
             ) : (
-              <Badge>Opens soon</Badge>
+              <Badge>Not open</Badge>
             )
           }
         />

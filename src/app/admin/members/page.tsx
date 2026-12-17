@@ -32,7 +32,8 @@ async function Members() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("members")
-    .select("id, user_id, role, status, is_new_initiate, created_at, profiles(full_name, preferred_name, email)")
+    .select("id, user_id, role, status, is_new_initiate, created_at, profiles!inner(full_name, preferred_name, email)")
+    .eq("profiles.is_test", false) // test personas are managed on the test cycles page
     .order("created_at", { ascending: true });
   const members = (data ?? []) as Row[];
 

@@ -21,16 +21,22 @@ export type CycleEvent = {
   checkin_open: boolean;
 };
 
-// The active cycle and its events, as far as RLS lets the viewer see them.
+// The viewer's active cycle and its events, as far as RLS lets them see. This is
+// the real active cycle, a test persona's own test cycle, or the test cycle an
+// admin is viewing. `now` is the real time, or the simulated time of a test cycle:
+// use it for anything that depends on the date. Never filter on status = 'active': test cycles are active too.
 export async function getActiveCycle(supabase: Supabase) {
-  const { data: cycle } = await supabase.from("cycles").select("*").eq("status", "active").maybeSingle();
+  const { data: cycleId } = await supabase.rpc("my_cycle_id");
+  if (!cycleId) return null;
+  const { data: cycle } = await supabase.from("cycles").select("*").eq("id", cycleId).maybeSingle();
   if (!cycle) return null;
   const { data: events } = await supabase
     .from("events")
     .select(EVENT_COLUMNS)
     .eq("cycle_id", cycle.id)
     .order("round_number");
-  return { cycle, events: (events ?? []) as CycleEvent[] };
+  const simulated = cycle.is_test ? (cycle.test_config as { now?: string } | null)?.now : undefined;
+  return { cycle, events: (events ?? []) as CycleEvent[], now: simulated ? new Date(simulated) : new Date() };
 }
 
 // The event happening now, or the next one coming up.

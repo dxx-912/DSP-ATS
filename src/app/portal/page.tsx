@@ -8,6 +8,7 @@ import { RELEASED } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, formatEventWhen } from "@/lib/time";
 import Link from "next/link";
+import { CheckInCard } from "./check-in-card";
 
 export default function PortalPage(props: PageProps<"/portal">) {
   return (
@@ -54,17 +55,20 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
     signPhotos(supabase, [viewer.rushee.registration_photo_path]),
   ]);
 
+  const now = active?.now ?? new Date();
   const status = release ? RELEASED[release.released_status] : RELEASED.registered;
   const finished = release?.released_status === "not_moving_forward" || release?.released_status === "final_decision";
   const invitedThrough = release?.released_round ?? 2;
   const events = (active?.events ?? []).filter((e) => e.round_number <= invitedThrough);
-  const next = finished ? null : currentOrNextEvent(events);
+  const next = finished ? null : currentOrNextEvent(events, now);
+  // Check-in is open for an event they are invited to.
+  const checkInEvent = finished ? undefined : events.find((e) => e.checkin_open);
   const attended = new Set((checkIns ?? []).map((c) => c.event_id));
   const photoUrl = viewer.rushee.registration_photo_path ? photos.get(viewer.rushee.registration_photo_path) : null;
   const name = displayName(viewer.profile);
   const first = (viewer.profile?.preferred_name || viewer.profile?.full_name || "").split(" ")[0];
   const editOpen = !(active?.events ?? []).some(
-    (e) => e.round_number >= 3 && e.starts_at && new Date(e.starts_at) <= new Date(),
+    (e) => e.round_number >= 3 && e.starts_at && new Date(e.starts_at) <= now,
   );
 
   return (
@@ -89,6 +93,18 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
       </div>
 
       <main className="mx-auto -mt-10 w-full max-w-md flex-1 space-y-4 px-4 pb-16">
+        {checkInEvent &&
+          (attended.has(checkInEvent.id) ? (
+            <Card className="flex items-center gap-3 p-5" role="status">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success text-white">
+                <Check className="size-5" strokeWidth={3} aria-hidden />
+              </span>
+              <p className="font-semibold">You&apos;re checked in to {checkInEvent.name}</p>
+            </Card>
+          ) : (
+            <CheckInCard eventName={checkInEvent.name} />
+          ))}
+
         <Card className="p-5 shadow-pop">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-medium text-muted">Your status</p>
@@ -115,14 +131,14 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
           </Link>
         )}
 
-        {next && <NextEvent event={next} />}
+        {next && <NextEvent event={next} now={now} />}
 
         {events.length > 0 && (
           <Card className="p-0">
             <h2 className="px-5 pt-4 pb-1 text-sm font-semibold">Your schedule</h2>
             <ol className="px-5 pb-3">
               {events.map((e, i) => (
-                <ScheduleRow key={e.id} event={e} attended={attended.has(e.id)} last={i === events.length - 1} />
+                <ScheduleRow key={e.id} event={e} now={now} attended={attended.has(e.id)} last={i === events.length - 1} />
               ))}
             </ol>
           </Card>
@@ -161,8 +177,8 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
   );
 }
 
-function NextEvent({ event }: { event: CycleEvent }) {
-  const live = isLive(event);
+function NextEvent({ event, now }: { event: CycleEvent; now: Date }) {
+  const live = isLive(event, now);
   return (
     <Card className={cx("overflow-hidden p-0", live && "border-gold/50")}>
       <div className="p-5">
@@ -174,7 +190,7 @@ function NextEvent({ event }: { event: CycleEvent }) {
         <div className="mt-3 space-y-2 text-sm">
           <p className="flex items-center gap-2.5">
             <Clock className="size-4 shrink-0 text-muted" aria-hidden />
-            {formatEventWhen(event.starts_at, event.ends_at)}
+            {formatEventWhen(event.starts_at, event.ends_at, now)}
           </p>
           {event.location && (
             <a
@@ -189,17 +205,11 @@ function NextEvent({ event }: { event: CycleEvent }) {
           )}
         </div>
       </div>
-      {live && (
-        <p className="border-t border-gold/30 bg-gold-soft px-5 py-3 text-sm text-gold-ink">
-          Check in at the door with the event code and a quick photo.
-        </p>
-      )}
     </Card>
   );
 }
 
-function ScheduleRow({ event, attended, last }: { event: CycleEvent; attended: boolean; last: boolean }) {
-  const now = new Date();
+function ScheduleRow({ event, now, attended, last }: { event: CycleEvent; now: Date; attended: boolean; last: boolean }) {
   const past = Boolean(event.ends_at && new Date(event.ends_at) < now);
   const live = isLive(event, now);
   return (

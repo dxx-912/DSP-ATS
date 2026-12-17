@@ -33,7 +33,8 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
   await requireAdmin();
   const { id } = await searchParams;
   const supabase = await createClient();
-  const { data: cycles } = await supabase.from("cycles").select("*").order("created_at", { ascending: false });
+  // Test cycles live on their own page.
+  const { data: cycles } = await supabase.from("cycles").select("*").eq("is_test", false).order("created_at", { ascending: false });
   const list = cycles ?? [];
   const selected = list.find((c) => c.id === id) ?? list.find((c) => c.status === "active") ?? list[0];
 

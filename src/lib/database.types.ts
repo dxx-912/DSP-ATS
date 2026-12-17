@@ -53,14 +53,14 @@ isOneToOne: false
                   ]
                 },"cycles": {
                   Row: {
-                    "created_at": string,"id": string,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"updated_at": string
+                    "created_at": string,"id": string,"is_test": boolean,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"test_config": Json | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name": string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"is_test"?: boolean,"name": string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"is_test"?: boolean,"name"?: string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -107,14 +107,14 @@ isOneToOne: true
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"email": string,"full_name": string | null,"phone": string | null,"preferred_name": string | null,"pronouns": string | null,"updated_at": string,"user_id": string
+                    "created_at": string,"email": string,"full_name": string | null,"is_test": boolean,"phone": string | null,"preferred_name": string | null,"pronouns": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string,"full_name"?: string | null,"phone"?: string | null,"preferred_name"?: string | null,"pronouns"?: string | null,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"email": string,"full_name"?: string | null,"is_test"?: boolean,"phone"?: string | null,"preferred_name"?: string | null,"pronouns"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"full_name"?: string | null,"phone"?: string | null,"preferred_name"?: string | null,"pronouns"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"email"?: string,"full_name"?: string | null,"is_test"?: boolean,"phone"?: string | null,"preferred_name"?: string | null,"pronouns"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -205,6 +205,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"test_personas": {
+                  Row: {
+                    "created_at": string,"cycle_id": string,"email": string,"id": string,"kind": Database["public"]['Enums']["test_persona_kind"],"label": string | null,"persona_key": string | null,"sort": number,"updated_at": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"cycle_id": string,"email": string,"id"?: string,"kind": Database["public"]['Enums']["test_persona_kind"],"label"?: string | null,"persona_key"?: string | null,"sort"?: number,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"cycle_id"?: string,"email"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["test_persona_kind"],"label"?: string | null,"persona_key"?: string | null,"sort"?: number,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "test_personas_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "test_personas_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["user_id"]
+    }
+                  ]
                 },"votes": {
                   Row: {
                     "count": number,"created_at": string,"event_id": string,"id": string,"rushee_id": string,"updated_at": string,"voter_member_id": string
@@ -247,11 +273,13 @@ isOneToOne: false
 { Args: { "p_cycle_id": string }; Returns: {
               "created_at": string,
 "id": string,
+"is_test": boolean,
 "name": string,
 "registration_open": boolean,
 "scoring_locked": boolean,
 "settings": NonNullable<Json>,
 "status": Database["public"]['Enums']["cycle_status"],
+"test_config": Json | null,
 "updated_at": string
             }
                           SetofOptions: {
@@ -296,15 +324,20 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"check_in":
+{ Args: { "p_code": string }; Returns: string
+                           },
 "close_cycle":
 { Args: { "p_cycle_id": string }; Returns: {
               "created_at": string,
 "id": string,
+"is_test": boolean,
 "name": string,
 "registration_open": boolean,
 "scoring_locked": boolean,
 "settings": NonNullable<Json>,
 "status": Database["public"]['Enums']["cycle_status"],
+"test_config": Json | null,
 "updated_at": string
             }
                           SetofOptions: {
@@ -317,11 +350,13 @@ isOneToOne: false
 { Args: { "p_name": string }; Returns: {
               "created_at": string,
 "id": string,
+"is_test": boolean,
 "name": string,
 "registration_open": boolean,
 "scoring_locked": boolean,
 "settings": NonNullable<Json>,
 "status": Database["public"]['Enums']["cycle_status"],
+"test_config": Json | null,
 "updated_at": string
             }
                           SetofOptions: {
@@ -330,6 +365,28 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"create_test_cycle":
+{ Args: { "p_config": Json,"p_name": string }; Returns: {
+              "created_at": string,
+"id": string,
+"is_test": boolean,
+"name": string,
+"registration_open": boolean,
+"scoring_locked": boolean,
+"settings": NonNullable<Json>,
+"status": Database["public"]['Enums']["cycle_status"],
+"test_config": Json | null,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "cycles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"delete_test_cycle":
+{ Args: { "p_cycle_id": string }; Returns: undefined
+                           },
 "event_participation":
 { Args: { "p_event_id": string }; Returns: {
               "members": number,"voters": number
@@ -340,8 +397,25 @@ isOneToOne: false
               "rushee_id": string,"total": number
             }[]
                            },
+"get_check_in_code":
+{ Args: { "p_event_id": string }; Returns: string
+                           },
 "is_allowed_email":
 { Args: { "p_email": string }; Returns: boolean
+                           },
+"log_test_act_as":
+{ Args: { "p_persona_user_id": string }; Returns: string
+                           },
+"log_test_cycle_event":
+{ Args: { "p_action": string,"p_cycle_id": string,"p_details": Json }; Returns: undefined
+                           },
+"my_cycle_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"my_test_context":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "cycle_id": string,"cycle_name": string,"mode": string,"persona_kind": Database["public"]['Enums']["test_persona_kind"],"persona_label": string
+            }[]
                            },
 "register_rushee":
 { Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
@@ -407,6 +481,12 @@ isOneToOne: false
               "policy_count": number,"rls_enabled": boolean,"table_name": string
             }[]
                            },
+"rotate_check_in_code":
+{ Args: { "p_event_id": string }; Returns: undefined
+                           },
+"set_check_in_open":
+{ Args: { "p_event_id": string,"p_open": boolean }; Returns: undefined
+                           },
 "set_member_role":
 { Args: { "p_member_id": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: {
               "approved_at": string | null,
@@ -461,6 +541,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_test_focus":
+{ Args: { "p_cycle_id": string }; Returns: undefined
+                           },
 "update_my_rushee_profile":
 { Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
               "created_at": string,
@@ -481,7 +564,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","voting_state": "not_started"|"open"|"closed"
+            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","test_persona_kind": "rushee"|"active"|"pending"|"new_user","voting_state": "not_started"|"open"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -597,7 +680,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"voting_state": ["not_started", "open", "closed"]
+            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"test_persona_kind": ["rushee", "active", "pending", "new_user"],"voting_state": ["not_started", "open", "closed"]
           }
         }
 } as const

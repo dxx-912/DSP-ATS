@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, House, ShieldCheck, Users } from "lucide-react";
+import { CalendarDays, DoorOpen, FlaskConical, House, ShieldCheck, Users } from "lucide-react";
 import { cx, focusRing } from "@/components/ui";
 
 const ITEMS = [
   { href: "/home", label: "Home", icon: House, admin: false },
   { href: "/rushees", label: "Rushees", icon: Users, admin: false },
+  { href: "/admin/check-in", label: "Check-in", icon: DoorOpen, admin: true },
   { href: "/admin/cycle", label: "Cycle", icon: CalendarDays, admin: true },
   { href: "/admin/members", label: "Members", icon: ShieldCheck, admin: true },
+  { href: "/admin/test-cycles", label: "Testing", icon: FlaskConical, admin: true },
 ];
 
 function useItems(isAdmin: boolean) {

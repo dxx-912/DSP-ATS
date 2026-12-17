@@ -40,10 +40,10 @@ async function Home() {
     );
   }
 
-  const { cycle, events } = active;
-  const featured = currentOrNextEvent(events) ?? events[events.length - 1];
+  const { cycle, events, now } = active;
+  const featured = currentOrNextEvent(events, now) ?? events[events.length - 1];
 
-  const weekAgo = daysAgo(7);
+  const weekAgo = daysAgo(7, now);
   const [rusheeCount, newThisWeek, checkInCounts, pendingCount, participation, myVotes, recent] = await Promise.all([
     supabase.from("rushees").select("id", { count: "exact", head: true }).eq("cycle_id", cycle.id).then((r) => r.count ?? 0),
     supabase.from("rushees").select("id", { count: "exact", head: true }).eq("cycle_id", cycle.id).gte("created_at", weekAgo).then((r) => r.count ?? 0),
@@ -53,7 +53,7 @@ async function Home() {
       ),
     ).then((pairs) => new Map(pairs)),
     admin
-      ? supabase.from("members").select("id", { count: "exact", head: true }).eq("status", "pending").then((r) => r.count ?? 0)
+      ? supabase.from("members").select("id, profiles!inner(is_test)", { count: "exact", head: true }).eq("status", "pending").eq("profiles.is_test", false).then((r) => r.count ?? 0)
       : Promise.resolve(0),
     featured && admin
       ? supabase.rpc("event_participation", { p_event_id: featured.id }).then((r) => r.data?.[0] ?? null)
@@ -91,6 +91,7 @@ async function Home() {
         {featured && (
           <FeaturedEvent
             event={featured}
+            now={now}
             checkIns={featuredCheckIns}
             rushees={rusheeCount}
             participation={participation}
@@ -106,7 +107,7 @@ async function Home() {
             sub={cycle.registration_open ? "Rushees can sign up" : "No new sign ups"}
           />
           {events
-            .filter((e) => e.voting_enabled && e.id !== featured?.id && e.starts_at && new Date(e.starts_at) < new Date())
+            .filter((e) => e.voting_enabled && e.id !== featured?.id && e.starts_at && new Date(e.starts_at) < now)
             .slice(-1)
             .map((e) => (
               <Stat key={e.id} label={e.name} value={checkInCounts.get(e.id) ?? 0} sub="checked in" />
@@ -129,7 +130,7 @@ async function Home() {
         <Section title="Rounds">
           <List>
             {events.map((e) => (
-              <RoundRow key={e.id} event={e} checkIns={checkInCounts.get(e.id) ?? 0} featured={e.id === featured?.id} />
+              <RoundRow key={e.id} event={e} now={now} checkIns={checkInCounts.get(e.id) ?? 0} featured={e.id === featured?.id} />
             ))}
           </List>
         </Section>
@@ -163,18 +164,20 @@ async function Home() {
 
 function FeaturedEvent({
   event,
+  now,
   checkIns,
   rushees,
   participation,
   myVotes,
 }: {
   event: CycleEvent;
+  now: Date;
   checkIns: number;
   rushees: number;
   participation: { voters: number; members: number } | null;
   myVotes: number;
 }) {
-  const live = isLive(event);
+  const live = isLive(event, now);
   const voting = VOTING[event.voting_state];
   return (
     <Card className="overflow-hidden p-0">
@@ -185,7 +188,7 @@ function FeaturedEvent({
         </div>
         <h2 className="mt-1.5 text-2xl font-semibold tracking-tight">{event.name}</h2>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/80">
-          <span className="flex items-center gap-1.5"><Clock className="size-4" aria-hidden />{formatEventWhen(event.starts_at, event.ends_at)}</span>
+          <span className="flex items-center gap-1.5"><Clock className="size-4" aria-hidden />{formatEventWhen(event.starts_at, event.ends_at, now)}</span>
           {event.location && <span className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.location}</span>}
         </div>
       </div>
@@ -228,8 +231,7 @@ function FeaturedEvent({
   );
 }
 
-function RoundRow({ event, checkIns, featured }: { event: CycleEvent; checkIns: number; featured: boolean }) {
-  const now = new Date();
+function RoundRow({ event, now, checkIns, featured }: { event: CycleEvent; now: Date; checkIns: number; featured: boolean }) {
   const live = isLive(event, now);
   const done = Boolean(event.ends_at && new Date(event.ends_at) < now);
   return (

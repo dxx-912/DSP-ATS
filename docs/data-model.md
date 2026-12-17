@@ -41,7 +41,7 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 ## Check-in
 
 **check_ins**
-- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path
+- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path (not used: the registration photo is shown everywhere)
 - Unique on (event_id, rushee_id)
 
 ## Voting
@@ -132,7 +132,7 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 
 ## Storage buckets (all private)
 
-- photos: registration and check-in photos
+- photos: registration photos
 - resumes
 - transcripts
 - Path convention: {cycle_id}/{rushee_id}/{file}

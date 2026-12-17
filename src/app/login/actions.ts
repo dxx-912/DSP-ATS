@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { hasReturnSession, leavePersona } from "@/lib/test-cycles/session";
 
 export type LoginState = { step: "email" | "code"; email?: string; error?: string };
 
@@ -44,6 +45,8 @@ export async function verifyCode(_prev: LoginState, formData: FormData): Promise
 }
 
 export async function signOut() {
+  // Signing out of a test persona returns to the admin who stepped into it.
+  if (await hasReturnSession()) redirect((await leavePersona()) ? "/admin/test-cycles" : "/login");
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");

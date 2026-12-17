@@ -62,7 +62,7 @@ async function Rushees() {
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const current = currentOrNextEvent(active.events);
+  const current = currentOrNextEvent(active.events, active.now);
 
   return (
     <>

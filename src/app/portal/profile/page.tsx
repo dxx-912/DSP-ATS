@@ -33,7 +33,7 @@ async function Edit() {
     signPhotos(supabase, [viewer.rushee.registration_photo_path]),
   ]);
   const editOpen = !(active?.events ?? []).some(
-    (e) => e.round_number >= 3 && e.starts_at && new Date(e.starts_at) <= new Date(),
+    (e) => e.round_number >= 3 && e.starts_at && new Date(e.starts_at) <= (active?.now ?? new Date()),
   );
 
   if (!editOpen) {

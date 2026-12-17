@@ -29,7 +29,7 @@ export function CycleSettingsForm({ id, name, registrationOpen }: { id: string; 
         name="registration_open"
         defaultChecked={registrationOpen}
         label="Registration open"
-        description="Rushees can register while this is on and the cycle is active."
+        description="Open it before rush so rushees can make their profiles. Turn it off when rush starts."
       />
       <SaveRow state={state} pending={pending} />
     </form>

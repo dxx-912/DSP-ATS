@@ -20,7 +20,7 @@ Target: Phases 0 to 4 by early December, Phases 5 to 9 over winter break, Phase 
 - Done when: a rushee can register and see only their own portal, and the seed creates 200 rushees.
 
 ## Phase 2: Check-in and gallery
-- Event codes, self check-in with photo, manual check-in fallback
+- Event codes, self check-in by code, manual check-in fallback
 - Live check-in count for admins
 - Active gallery and the first version of the rushee profile page
 - Done when: a check-in at the door takes under 30 seconds on a phone, and the gallery loads 200 photos smoothly.

@@ -15,6 +15,7 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 ## Sign in
 
 - UCLA domains only (allowlist in config). Reject other domains server side, in a Supabase auth hook or database trigger, not only in the client.
+- Email confirmation must stay on (`enable_confirmations` in supabase/config.toml, "Confirm email" in the hosted dashboard). With it off, anyone can sign up with a password using a UCLA address they do not own.
 - Role escalation: only admins can insert or update members.role or members.status. A user can only create their own members row with status pending.
 - There must always be at least one approved admin. Block removing the last one.
 
@@ -70,3 +71,24 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 - A user approves themselves or makes themselves admin.
 - An active reads data from a past cycle.
 - An email body contains a decision.
+
+## Test cycles
+
+Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
+
+- A test cycle is a cycle with `is_test = true` and status active. The "one active cycle" rule covers real cycles only.
+- Personas are fake accounts listed in `test_personas`, with reserved `@dsp.test` emails. The auth trigger accepts a `@dsp.test` address only if a persona row reserved it. The login form still accepts UCLA addresses only.
+- `private.active_cycle_id()` resolves per user: a persona gets their own test cycle, an admin with admin view on gets that test cycle, everyone else gets the real active cycle. Every active cycle rule goes through it, so personas and real users never see each other's rushees, events, votes or photos.
+- Real members and personas cannot read each other's profiles (`private.same_world`).
+- Personas are never admins (trigger on members). Admins read every cycle and manage real members.
+- Only real admins can create, advance, simulate, delete, enter a persona (act-as) or turn on admin view. Each is a database function that writes audit_log before the server's service role engine runs.
+- Act-as: the admin's own session is set aside in an httpOnly cookie, a persona session is minted on the server, and "Exit testing" restores the saved session. The Admin, Active and Rushee view buttons do the same steps: they restore the admin session first, then turn on admin view or enter a persona, so every switch is checked and logged as the admin.
+- Active personas use real names from the public chapter site (src/lib/test-cycles/roster.ts, server only). They are still `@dsp.test` accounts, not linked to the real person's account. Nothing but the name, NIB status and e-board position is real. Rushees are always generated.
+- Test personas are hidden from the Members page and the pending count.
+- Test cycles run on the rush dates (January 11 to 15, 2027) with a simulated "now" in `test_config.now`. `private.cycle_now()` and `getActiveCycle()` both use it. Real cycles always use real time.
+
+## Check-in
+
+- `check_in(code)` works only for a rushee, while an admin has check-in open for that event, in the rushee's own cycle, and only for a round they have been released into. It checks `rushee_releases`, not the pipeline, so a refusal never reveals an unreleased cut.
+- `events.checkin_code` is not granted to anyone. Admins read it through `get_check_in_code`, only while check-in is open.
+- Opening, closing and changing the code are admin only and written to audit_log. One event per cycle can be open at a time.

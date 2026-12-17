@@ -1,0 +1,665 @@
+import "server-only";
+import { Faker, base, en } from "@faker-js/faker";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Enums, TablesInsert } from "@/lib/database.types";
+import {
+  FIXED_ACTIVES,
+  FIXED_PERSONAS,
+  FIXED_RUSHEES,
+  PERSONA_DOMAIN,
+  RUSH_SCHEDULE,
+  STAGES,
+  STAGE_INFO,
+  readConfig,
+  type CreateInput,
+  type PersonaKind,
+  type Stage,
+  type TestConfig,
+} from "./config";
+import { fromLocalInput } from "@/lib/time";
+import { EBOARD_ACTIVES, ROSTER, type RosterActive } from "./roster";
+
+// Fills and advances test cycles. Runs with the service role, so callers must
+// check that the signed in user is a real admin (the server actions do, and the
+// database functions they call first refuse anyone else).
+//
+// Everything random is derived from the cycle's seed, so the same seed and sizes
+// produce the same people, attendance and votes every time.
+
+type Db = SupabaseClient<Database>;
+
+function must<T>(res: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
+  if (res.error) throw new Error(`${what}: ${res.error.message}`);
+  return res.data as NonNullable<T>;
+}
+
+async function inBatches<T, R>(items: T[], size: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...(await Promise.all(items.slice(i, i + size).map((item, j) => fn(item, i + j)))));
+  }
+  return out;
+}
+
+const chunk = <T,>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, i * size + size));
+
+// Deterministic number in [0, 1) from any list of parts.
+function unit(...parts: (string | number)[]): number {
+  let h = 2166136261;
+  for (const ch of parts.join("|")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  h += 0x6d2b79f5;
+  let t = h;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function seededFaker(...parts: (string | number)[]) {
+  const f = new Faker({ locale: [en, base] });
+  f.seed(Math.floor(unit(...parts) * 2 ** 31));
+  return f;
+}
+
+// ---------------------------------------------------------------------------
+// Time: Los Angeles wall clock times, stored as UTC
+// ---------------------------------------------------------------------------
+
+const la = (wallClock: string) => fromLocalInput(wallClock)!;
+const stageNow = (stage: Stage) => la(STAGE_INFO[stage].now);
+const addMinutes = (iso: string, m: number) => new Date(new Date(iso).getTime() + m * 60_000).toISOString();
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
+const MAJORS = [
+  "Business Economics", "Economics", "Computer Science", "Cognitive Science", "Statistics and Data Science",
+  "Mathematics of Computation", "Psychology", "Political Science", "Communication", "Mechanical Engineering",
+  "Molecular Biology", "Sociology", "Applied Mathematics", "Data Theory", "Electrical Engineering",
+  "Philosophy", "Global Studies", "Public Affairs", "Design Media Arts", "Psychobiology", "Undeclared",
+];
+const YEARS = [
+  { weight: 34, value: "First year" },
+  { weight: 36, value: "Second year" },
+  { weight: 20, value: "Third year" },
+  { weight: 8, value: "Fourth year" },
+  { weight: 2, value: "Fifth year or more" },
+];
+
+type Sex = "female" | "male";
+
+type PersonaSpec = {
+  key: string | null;
+  kind: PersonaKind;
+  label: string | null;
+  sort: number;
+  email: string;
+  sex: Sex;
+  fullName: string | null;
+  preferredName: string | null;
+  pronouns: string | null;
+  phone: string | null;
+  year: string;
+  major: string;
+  newInitiate: boolean;
+};
+
+// Real actives for a cycle. The fixed scenarios go to people who are not on e-board,
+// so their label can stay the scenario. E-board fills the next places, then everyone
+// else in seeded order.
+function pickActives(seed: number, count: number): { fixed: Record<string, RosterActive>; bulk: RosterActive[] } {
+  const others = ROSTER.filter((a) => !a.position)
+    .map((a) => ({ a, order: unit(seed, "active", a.name) }))
+    .sort((x, y) => x.order - y.order)
+    .map((x) => x.a);
+  const [typical, voted] = others.filter((a) => !a.nib);
+  const nib = others.find((a) => a.nib)!;
+  const rest = others.filter((a) => a !== typical && a !== voted && a !== nib).slice(0, Math.max(0, count - FIXED_ACTIVES - EBOARD_ACTIVES.length));
+  return {
+    fixed: { "active-typical": typical, "active-voted": voted, "active-new-initiate": nib },
+    bulk: [...EBOARD_ACTIVES.slice(0, count - FIXED_ACTIVES), ...rest.sort((x, y) => ROSTER.indexOf(x) - ROSTER.indexOf(y))],
+  };
+}
+
+// Puts a real name on an active. Nothing else about a real person is made up.
+const asRealActive = (spec: PersonaSpec, a: RosterActive): PersonaSpec => ({
+  ...spec,
+  fullName: a.name,
+  preferredName: null,
+  pronouns: null,
+  phone: null,
+  label: spec.label ?? a.position,
+  newInitiate: a.nib,
+});
+
+function buildPeople(cycleId: string, input: CreateInput): PersonaSpec[] {
+  const f = seededFaker(input.seed, "people");
+  const code = cycleId.replace(/-/g, "").slice(0, 6);
+  const people: PersonaSpec[] = [];
+  const actives = pickActives(input.seed, input.actives);
+
+  const make = (key: string | null, kind: PersonaKind, label: string | null, localPart: string): PersonaSpec => {
+    const sort = people.length;
+    const sex: Sex = sort % 2 === 0 ? "female" : "male";
+    const first = f.person.firstName(sex);
+    const pronouns = f.helpers.maybe(() => (sex === "female" ? "she/her" : "he/him"), { probability: 0.5 }) ?? null;
+    return {
+      key,
+      kind,
+      label,
+      sort,
+      email: `${localPart}.${code}@${PERSONA_DOMAIN}`,
+      sex,
+      fullName: `${first} ${f.person.lastName()}`,
+      preferredName: f.helpers.maybe(() => f.person.firstName(sex), { probability: 0.1 }) ?? null,
+      pronouns,
+      phone: f.helpers.replaceSymbols("(310) 555-####"),
+      year: f.helpers.weightedArrayElement(YEARS),
+      major: f.helpers.arrayElement(MAJORS),
+      newInitiate: false,
+    };
+  };
+
+  for (const p of FIXED_PERSONAS) {
+    const spec = make(p.key, p.kind, p.label, p.key);
+    if (p.key === "rushee-long-name") {
+      Object.assign(spec, {
+        fullName: "Maximiliana Alessandra Okonkwo-Vanderbilt de la Cruz",
+        preferredName: "Max",
+        pronouns: "she/they",
+        major: "Statistics and Data Science",
+      });
+    }
+    if (p.kind === "new_user") Object.assign(spec, { fullName: null, preferredName: null, pronouns: null, phone: null });
+    people.push(actives.fixed[p.key] ? asRealActive(spec, actives.fixed[p.key]) : spec);
+  }
+  const pad = (n: number) => String(n).padStart(3, "0");
+  for (let i = 1; i <= input.rushees - FIXED_RUSHEES; i++) people.push(make(null, "rushee", null, `rushee${pad(i)}`));
+  actives.bulk.forEach((a, i) => people.push(asRealActive(make(null, "active", null, `active${pad(i + 1)}`), a)));
+  return people;
+}
+
+// randomuser.me portraits, kept in memory for the life of the server process.
+const portraitCache = new Map<string, Buffer | null>();
+async function portrait(sex: Sex, n: number): Promise<Buffer | null> {
+  const kind = sex === "female" ? "women" : "men";
+  const id = `${kind}-${n % 100}`;
+  if (portraitCache.has(id)) return portraitCache.get(id)!;
+  let buf: Buffer | null = null;
+  try {
+    const res = await fetch(`https://randomuser.me/api/portraits/${kind}/${n % 100}.jpg`, { signal: AbortSignal.timeout(6000) });
+    if (res.ok) buf = Buffer.from(await res.arrayBuffer());
+  } catch {
+    buf = null;
+  }
+  portraitCache.set(id, buf);
+  return buf;
+}
+
+export type PopulateResult = { personas: number; rushees: number; actives: number; photos: number };
+
+// Creates every persona's account, profile and role, then moves the cycle to input.stage.
+export async function populate(
+  db: Db,
+  cycleId: string,
+  input: CreateInput,
+  { photos: withPhotos = true }: { photos?: boolean } = {},
+): Promise<PopulateResult> {
+  const people = buildPeople(cycleId, input);
+
+  // 1. Reserve the emails. The auth trigger only accepts @dsp.test addresses listed here.
+  const reserved = must(
+    await db
+      .from("test_personas")
+      .insert(people.map((p) => ({ cycle_id: cycleId, email: p.email, kind: p.kind, persona_key: p.key, label: p.label, sort: p.sort })))
+      .select("id, email"),
+    "reserve personas",
+  );
+  const reservationId = new Map(reserved.map((r) => [r.email, r.id]));
+
+  // 2. Accounts.
+  const userIds = await inBatches(people, 10, async (p) => {
+    const { data, error } = await db.auth.admin.createUser({ email: p.email, email_confirm: true });
+    if (error) throw new Error(`create ${p.email}: ${error.message}`);
+    return data.user.id;
+  });
+  const userOf = new Map(people.map((p, i) => [p.email, userIds[i]]));
+
+  must(
+    await db.from("test_personas").upsert(
+      people.map((p) => ({
+        id: reservationId.get(p.email)!,
+        cycle_id: cycleId,
+        email: p.email,
+        kind: p.kind,
+        persona_key: p.key,
+        label: p.label,
+        sort: p.sort,
+        user_id: userOf.get(p.email)!,
+      })),
+    ),
+    "link personas",
+  );
+
+  // 3. Profiles. New users have no name yet, like a real first sign in.
+  must(
+    await db.from("profiles").upsert(
+      people.map((p) => ({
+        user_id: userOf.get(p.email)!,
+        email: p.email,
+        full_name: p.fullName,
+        preferred_name: p.preferredName,
+        pronouns: p.pronouns,
+        phone: p.phone,
+        is_test: true,
+      })),
+    ),
+    "profiles",
+  );
+
+  // 4. Members.
+  const now = new Date().toISOString();
+  const memberRows: TablesInsert<"members">[] = people
+    .filter((p) => p.kind === "active" || p.kind === "pending")
+    .map((p) => ({
+      user_id: userOf.get(p.email)!,
+      role: "active",
+      status: p.kind === "active" ? "approved" : "pending",
+      approved_at: p.kind === "active" ? now : null,
+      is_new_initiate: p.newInitiate,
+    }));
+  if (memberRows.length) must(await db.from("members").insert(memberRows), "members");
+
+  // 5. Rushees, a hidden pipeline row and a released "registered" status each.
+  const rusheePeople = people.filter((p) => p.kind === "rushee");
+  const rows = must(
+    await db
+      .from("rushees")
+      .insert(
+        rusheePeople.map((p) => ({
+          cycle_id: cycleId,
+          user_id: userOf.get(p.email)!,
+          year: p.year,
+          major: p.major,
+          created_at: new Date(new Date(stageNow("registration")).getTime() - Math.floor(unit(input.seed, "reg", p.sort) * 10 * 24 * 60) * 60_000).toISOString(),
+        })),
+      )
+      .select("id, user_id"),
+    "rushees",
+  );
+  const rusheeOf = new Map(rows.map((r) => [r.user_id, r.id]));
+  const template = must(
+    await db.from("status_templates").select("title, body").eq("cycle_id", cycleId).eq("status", "registered").single(),
+    "template",
+  );
+  must(await db.from("rushee_pipeline").insert(rows.map((r) => ({ rushee_id: r.id, current_round: 1 }))), "pipeline");
+  must(
+    await db.from("rushee_releases").insert(
+      rows.map((r) => ({ rushee_id: r.id, released_status: "registered" as const, released_round: 2, title: template.title, message: template.body, released_at: stageNow("registration") })),
+    ),
+    "releases",
+  );
+
+  // 6. Photos. The no-photo persona and about 1 in 20 others skip it.
+  let photos = 0;
+  await inBatches(rusheePeople, 10, async (p) => {
+    if (!withPhotos) return;
+    if (p.key === "rushee-no-photo" || (p.key === null && unit(input.seed, "nophoto", p.sort) < 0.05)) return;
+    const buf = await portrait(p.sex, p.sort);
+    if (!buf) return;
+    const rusheeId = rusheeOf.get(userOf.get(p.email)!)!;
+    const objectPath = `${cycleId}/${rusheeId}/registration-test.jpg`;
+    const { error } = await db.storage.from("photos").upload(objectPath, buf, { contentType: "image/jpeg", upsert: true });
+    if (error) return;
+    must(await db.from("rushees").update({ registration_photo_path: objectPath }).eq("id", rusheeId), "photo path");
+    photos++;
+  });
+
+  await saveConfig(db, cycleId, { rushees: input.rushees, actives: input.actives, seed: input.seed, stage: "registration", live_fill: 0.5, now: stageNow("registration") });
+  await setStage(db, cycleId, input.stage);
+
+  return { personas: people.length, rushees: rusheePeople.length, actives: input.actives, photos };
+}
+
+// ---------------------------------------------------------------------------
+// Loading a cycle
+// ---------------------------------------------------------------------------
+
+type RusheeState = {
+  id: string;
+  sort: number;
+  key: string | null;
+  pop: number;
+  currentRound: number;
+  status: Enums<"rushee_internal_status">;
+  cutAfter: number | null;
+};
+type Voter = { memberId: string; sort: number; key: string | null };
+type EventRow = { id: string; round_number: number; voting_enabled: boolean; vote_budget: number };
+
+type World = {
+  cycleId: string;
+  config: TestConfig;
+  events: Map<number, EventRow>;
+  rushees: RusheeState[];
+  voters: Voter[];
+};
+
+const POPULARITY: Record<string, number> = {
+  "rushee-strong": 1,
+  "rushee-typical": 0.45,
+  "rushee-cut": 0,
+  "rushee-no-show": 0,
+  "rushee-no-photo": 0.3,
+  "rushee-long-name": 0.3,
+};
+
+async function load(db: Db, cycleId: string): Promise<World> {
+  const cycle = must(await db.from("cycles").select("id, is_test, status, test_config").eq("id", cycleId).single(), "cycle");
+  if (!cycle.is_test || cycle.status !== "active") throw new Error("Not an active test cycle");
+  const config = readConfig(cycle.test_config);
+
+  const events = must(
+    await db.from("events").select("id, round_number, voting_enabled, vote_budget").eq("cycle_id", cycleId),
+    "events",
+  );
+
+  type Row = {
+    kind: PersonaKind;
+    persona_key: string | null;
+    sort: number;
+    profiles: {
+      members: { id: string; status: string } | null;
+      rushees: { id: string; rushee_pipeline: { current_round: number; internal_status: Enums<"rushee_internal_status">; cut_after_round: number | null } | null }[];
+    } | null;
+  };
+  const personas = must(
+    await db
+      .from("test_personas")
+      .select("kind, persona_key, sort, profiles(members(id, status), rushees(id, rushee_pipeline(current_round, internal_status, cut_after_round)))")
+      .eq("cycle_id", cycleId)
+      .order("sort"),
+    "personas",
+  ) as unknown as Row[];
+
+  const rushees: RusheeState[] = [];
+  const voters: Voter[] = [];
+  for (const p of personas) {
+    const r = p.profiles?.rushees?.[0];
+    if (r?.rushee_pipeline) {
+      rushees.push({
+        id: r.id,
+        sort: p.sort,
+        key: p.persona_key,
+        pop: p.persona_key && p.persona_key in POPULARITY ? POPULARITY[p.persona_key] : Math.pow(unit(config.seed, "pop", p.sort), 3),
+        currentRound: r.rushee_pipeline.current_round,
+        status: r.rushee_pipeline.internal_status,
+        cutAfter: r.rushee_pipeline.cut_after_round,
+      });
+    }
+    const m = p.profiles?.members;
+    if (p.kind === "active" && m?.status === "approved") voters.push({ memberId: m.id, sort: p.sort, key: p.persona_key });
+  }
+
+  return { cycleId, config, events: new Map(events.map((e) => [e.round_number, e])), rushees, voters };
+}
+
+async function saveConfig(db: Db, cycleId: string, config: TestConfig, registrationOpen?: boolean) {
+  must(
+    await db
+      .from("cycles")
+      .update({ test_config: config, ...(registrationOpen === undefined ? {} : { registration_open: registrationOpen }) })
+      .eq("id", cycleId),
+    "save config",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Rounds
+// ---------------------------------------------------------------------------
+
+function attends(w: World, r: RusheeState, round: number): boolean {
+  if (round === 3 && !(r.status === "active" && r.currentRound >= 3)) return false;
+  switch (r.key) {
+    case "rushee-no-show":
+      return false;
+    case "rushee-strong":
+    case "rushee-typical":
+    case "rushee-long-name":
+      return true;
+    case "rushee-cut":
+      return round <= 2;
+  }
+  const u = unit(w.config.seed, "attend", round, r.sort);
+  if (round === 1) return u < 0.85;
+  if (round === 2) return u < 0.35 + 0.6 * r.pop;
+  return u < 0.92;
+}
+
+// When in the night a rushee arrives, 0 to 1. Partial rounds include early arrivals only.
+// The typical rushee arrives last, so you can test check-in as them.
+function arrival(w: World, r: RusheeState, round: number) {
+  if (r.key === "rushee-typical") return 0.999;
+  if (r.key === "rushee-strong") return 0.02;
+  return unit(w.config.seed, "arrive", round, r.sort);
+}
+
+function checkinCode(seed: number, round: number) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 4 }, (_, i) => chars[Math.floor(unit(seed, "code", round, i) * chars.length)]).join("");
+}
+
+// Adds check-ins and votes for one round, up to `fill` of the night (1 = finished).
+// Never removes anything and never adds votes for a voter who already voted, so it
+// is safe to run again and will not overwrite votes you cast yourself as a persona.
+async function fillRound(db: Db, w: World, round: number, fill: number, live: boolean, now: string) {
+  const event = w.events.get(round);
+  if (!event) return { checkIns: 0, votes: 0 };
+  const start = la(RUSH_SCHEDULE[round].start);
+  const nowMs = new Date(now).getTime();
+
+  const doors = w.voters.filter((v) => v.key === null);
+  const checkIns = w.rushees
+    .filter((r) => attends(w, r, round) && arrival(w, r, round) < fill)
+    .map((r) => {
+      const a = arrival(w, r, round);
+      const manual = doors.length > 0 && unit(w.config.seed, "manual", round, r.sort) < 0.06;
+      const at = Math.min(new Date(start).getTime() + (-10 + a * 100) * 60_000, nowMs - 60_000);
+      return {
+        event_id: event.id,
+        rushee_id: r.id,
+        method: manual ? ("manual" as const) : ("self" as const),
+        checked_in_by: manual ? doors[Math.floor(unit(w.config.seed, "door", round, r.sort) * doors.length)].memberId : null,
+        created_at: new Date(at).toISOString(),
+      };
+    });
+  for (const part of chunk(checkIns, 500)) {
+    must(await db.from("check_ins").upsert(part, { onConflict: "event_id,rushee_id", ignoreDuplicates: true }), "check-ins");
+  }
+
+  if (!event.voting_enabled) return { checkIns: checkIns.length, votes: 0 };
+
+  const attendees = must(await db.from("check_ins").select("rushee_id").eq("event_id", event.id), "attendees").map((c) => c.rushee_id);
+  if (attendees.length === 0) return { checkIns: checkIns.length, votes: 0 };
+  const already = new Set(must(await db.from("votes").select("voter_member_id").eq("event_id", event.id), "voters").map((v) => v.voter_member_id));
+  const pop = new Map(w.rushees.map((r) => [r.id, r.pop]));
+  const weighted = attendees.map((id) => ({ value: id, weight: (pop.get(id) ?? 0.1) + 0.02 }));
+
+  const votes: TablesInsert<"votes">[] = [];
+  for (const v of w.voters) {
+    if (already.has(v.memberId)) continue;
+    if (live && (v.key === "active-typical" || v.key === "active-new-initiate")) continue;
+    const votes_now = v.key === "active-voted" || unit(w.config.seed, "votes", round, v.sort) < (live ? fill * 0.9 : 0.95);
+    if (!votes_now) continue;
+    const f = seededFaker(w.config.seed, "picks", round, v.sort);
+    const tally = new Map<string, number>();
+    for (let k = 0; k < event.vote_budget; k++) {
+      const pick = f.helpers.weightedArrayElement(weighted);
+      tally.set(pick, (tally.get(pick) ?? 0) + 1);
+    }
+    for (const [rushee_id, count] of tally) votes.push({ event_id: event.id, voter_member_id: v.memberId, rushee_id, count });
+  }
+  for (const part of chunk(votes, 500)) must(await db.from("votes").insert(part), "votes");
+  return { checkIns: checkIns.length, votes: votes.length };
+}
+
+// Cut 1: rank on Round 1 plus Round 2 votes, about 45% advance. Ties go to the
+// more popular rushee, then registration order. The strong persona always
+// advances and the cut persona never does, so their scenarios stay stable.
+async function applyCut1(db: Db, w: World, now: string) {
+  if (w.rushees.some((r) => r.currentRound >= 3 || r.cutAfter !== null)) return;
+  const eventIds = [w.events.get(1)?.id, w.events.get(2)?.id].filter((x): x is string => Boolean(x));
+  const totals = new Map<string, number>();
+  for (const v of must(await db.from("votes").select("rushee_id, count").in("event_id", eventIds), "vote totals")) {
+    totals.set(v.rushee_id, (totals.get(v.rushee_id) ?? 0) + v.count);
+  }
+
+  const ranked = w.rushees
+    .filter((r) => r.status === "active")
+    .sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0) || b.pop - a.pop || a.sort - b.sort);
+  const advanceCount = Math.max(1, Math.round(ranked.length * 0.45));
+  const advance = new Set(ranked.filter((r) => r.key !== "rushee-cut").slice(0, advanceCount).map((r) => r.id));
+  const strong = w.rushees.find((r) => r.key === "rushee-strong");
+  if (strong) advance.add(strong.id);
+
+  const templates = new Map(
+    must(await db.from("status_templates").select("status, title, body").eq("cycle_id", w.cycleId), "templates").map((t) => [t.status, t]),
+  );
+  const invited = templates.get("invited_next_round");
+  const declined = templates.get("not_moving_forward");
+
+  for (const r of ranked) {
+    const ok = advance.has(r.id);
+    r.currentRound = ok ? 3 : 2;
+    r.status = ok ? "active" : "cut";
+    r.cutAfter = ok ? null : 2;
+  }
+  must(
+    await db.from("rushee_pipeline").upsert(
+      ranked.map((r) => ({ rushee_id: r.id, current_round: r.currentRound, internal_status: r.status, cut_after_round: r.cutAfter })),
+    ),
+    "cut pipeline",
+  );
+  must(
+    await db.from("rushee_releases").upsert(
+      ranked.map((r) => {
+        const ok = advance.has(r.id);
+        const t = ok ? invited : declined;
+        return {
+          rushee_id: r.id,
+          released_status: ok ? ("invited_next_round" as const) : ("not_moving_forward" as const),
+          released_round: ok ? 3 : 2,
+          title: t?.title ?? (ok ? "You're invited to the next round" : "Thank you for rushing"),
+          message: t?.body ?? "",
+          released_at: now,
+          released_by: null,
+        };
+      }),
+    ),
+    "cut releases",
+  );
+  return { advanced: advance.size, cut: ranked.length - advance.size };
+}
+
+async function scheduleEvents(db: Db, w: World, stage: Stage) {
+  const info = STAGE_INFO[stage];
+  for (const [round, event] of w.events) {
+    const plan = RUSH_SCHEDULE[round];
+    const live = round === info.liveRound;
+    const done = info.doneRounds.includes(round);
+    const starts = la(plan.start);
+    must(
+      await db
+        .from("events")
+        .update({
+          starts_at: starts,
+          ends_at: addMinutes(starts, plan.minutes),
+          location: plan.location,
+          voting_state: !event.voting_enabled ? "not_started" : done ? "closed" : live ? "open" : "not_started",
+          checkin_open: live,
+          checkin_code: live ? checkinCode(w.config.seed, round) : null,
+        })
+        .eq("id", event.id),
+      "schedule",
+    );
+  }
+}
+
+export type StageResult = { stage: Stage; checkIns: number; votes: number; advanced?: number; cut?: number };
+
+// Moves a test cycle forward to `target`: sets the clock to that day,
+// finishes the rounds that are over, makes Cut 1 when due, and fills the live
+// round halfway. Stages only move forward; delete and recreate to go back.
+export async function setStage(db: Db, cycleId: string, target: Stage): Promise<StageResult> {
+  const w = await load(db, cycleId);
+  const from = STAGES.indexOf(w.config.stage);
+  const to = STAGES.indexOf(target);
+  const fresh = !w.rushees.some((r) => r.currentRound > 1 || r.cutAfter !== null) && from === 0;
+  if (to < from) throw new Error("Stages only move forward. Delete this cycle and create a new one to start over.");
+  if (to === from && !fresh) return { stage: target, checkIns: 0, votes: 0 };
+
+  const info = STAGE_INFO[target];
+  const now = stageNow(target);
+  await scheduleEvents(db, w, target);
+
+  let checkIns = 0;
+  let votes = 0;
+  for (const round of info.doneRounds) {
+    const res = await fillRound(db, w, round, 1, false, now);
+    checkIns += res.checkIns;
+    votes += res.votes;
+  }
+
+  if (to >= STAGES.indexOf("round2")) {
+    const bump = w.rushees.filter((r) => r.status === "active" && r.currentRound < 2);
+    if (bump.length) {
+      must(
+        await db.from("rushee_pipeline").upsert(bump.map((r) => ({ rushee_id: r.id, current_round: 2, internal_status: r.status, cut_after_round: r.cutAfter }))),
+        "round 2",
+      );
+      for (const r of bump) r.currentRound = 2;
+    }
+  }
+
+  let cut: Awaited<ReturnType<typeof applyCut1>>;
+  if (to >= STAGES.indexOf("cut1")) cut = await applyCut1(db, w, now);
+
+  const fill = 0.5;
+  if (info.liveRound) {
+    const res = await fillRound(db, w, info.liveRound, fill, true, now);
+    checkIns += res.checkIns;
+    votes += res.votes;
+  }
+
+  await saveConfig(db, cycleId, { ...w.config, stage: target, live_fill: fill, now }, target === "registration");
+  return { stage: target, checkIns, votes, ...(cut ?? {}) };
+}
+
+// More of the live round happens: about a quarter of the night's check-ins and votes.
+export async function simulateLive(db: Db, cycleId: string) {
+  const w = await load(db, cycleId);
+  const round = STAGE_INFO[w.config.stage].liveRound;
+  if (!round) throw new Error("No event is live. Move to a live round first.");
+  const fill = Math.min(1, w.config.live_fill + 0.25);
+  const res = await fillRound(db, w, round, fill, true, w.config.now ?? new Date().toISOString());
+  await saveConfig(db, cycleId, { ...w.config, live_fill: fill });
+  return { ...res, fill };
+}
+
+// Storage objects for a test cycle. The database function deletes the rows.
+export async function removeTestPhotos(db: Db, cycleId: string) {
+  const cycle = must(await db.from("cycles").select("is_test").eq("id", cycleId).single(), "cycle");
+  if (!cycle.is_test) throw new Error("Not a test cycle");
+  const paths = new Set<string>();
+  for (const r of must(await db.from("rushees").select("registration_photo_path").eq("cycle_id", cycleId), "photo paths")) {
+    if (r.registration_photo_path) paths.add(r.registration_photo_path);
+  }
+  const prefix = `${cycleId}/`;
+  const mine = [...paths].filter((p) => p.startsWith(prefix));
+  for (const part of chunk(mine, 100)) await db.storage.from("photos").remove(part);
+  return mine.length;
+}

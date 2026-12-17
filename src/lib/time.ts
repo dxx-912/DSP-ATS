@@ -73,6 +73,6 @@ export function fromLocalInput(value: string): string | null {
   return new Date(asUtc.getTime() - diff).toISOString();
 }
 
-export function daysAgo(days: number) {
-  return new Date(Date.now() - days * 86_400_000).toISOString();
+export function daysAgo(days: number, now = new Date()) {
+  return new Date(now.getTime() - days * 86_400_000).toISOString();
 }

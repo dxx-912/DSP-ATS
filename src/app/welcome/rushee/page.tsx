@@ -33,8 +33,8 @@ async function Registration() {
   if (!reg?.registration_open) {
     return (
       <>
-        <EmptyState icon={<CalendarClock className="size-5" aria-hidden />} title="Registration is not open yet">
-          Check back when rush starts. You will sign in with the same UCLA email.
+        <EmptyState icon={<CalendarClock className="size-5" aria-hidden />} title="Registration is not open">
+          Rushees register before rush starts. If you missed it, contact the Rush Chair.
         </EmptyState>
         <TextLink href="/welcome" className="mt-5 inline-flex items-center gap-1.5 text-sm text-muted">
           <ArrowLeft className="size-4" aria-hidden /> Back
@@ -49,7 +49,7 @@ async function Registration() {
         <p className="text-sm font-medium text-gold-ink">{reg.cycle_name} rush</p>
         <h1 className="mt-1 font-display text-4xl leading-tight tracking-tight">Nice to meet you.</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          Tell us a little about yourself. It takes about a minute, and you can edit it later.
+          Tell us a little about yourself. It takes about a minute. Once rush starts, all you do is check in at each event.
         </p>
       </div>
       <Card className="p-5">
