@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/viewer";
 import type { Json } from "@/lib/database.types";
+import { sendReleaseEmails } from "@/lib/email/release-emails";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { STAGES, TEST_VIEWS, VIEW_PERSONA, createSchema, type Stage, type TestView } from "@/lib/test-cycles/config";
@@ -32,6 +34,13 @@ function friendly(message: string) {
   return "Something went wrong. Try again.";
 }
 
+// To Mailpit on this computer. Anywhere else they are marked as skipped, never sent.
+function emailAfter(cutIds: string[]) {
+  after(async () => {
+    for (const id of cutIds) await sendReleaseEmails(id).catch((e) => console.error("release emails", e));
+  });
+}
+
 async function adminLog(cycleId: string, action: "populate" | "set_stage" | "simulate", details: { [key: string]: Json | undefined }) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("log_test_cycle_event", { p_cycle_id: cycleId, p_action: action, p_details: details });
@@ -55,7 +64,8 @@ export async function createTestCycle(_prev: FormState, fd: FormData): Promise<F
   if (error || !cycle) return { error: friendly(error?.message ?? "") };
 
   try {
-    const result = await populate(createAdminClient(), cycle.id, input);
+    const { released, ...result } = await populate(createAdminClient(), cycle.id, input);
+    emailAfter(released);
     await adminLog(cycle.id, "populate", { ...result, stage: input.stage });
   } catch (e) {
     console.error("populate test cycle", e);
@@ -75,7 +85,8 @@ export async function moveToStage(cycleId: string, stage: Stage): Promise<FormSt
   try {
     const r = await setStage(createAdminClient(), id, to);
     revalidatePath(PAGE);
-    const cut = r.advanced !== undefined ? ` Cut 1: ${r.advanced} advanced, ${r.cut} cut.` : "";
+    emailAfter(r.released);
+    const cut = r.cuts.map((c) => ` Cut ${c.cut}: ${c.advanced} move on, ${c.out} do not.`).join("");
     return { notice: `Added ${r.checkIns} check-ins and ${r.votes} vote rows.${cut}` };
   } catch (e) {
     console.error("set test stage", e);

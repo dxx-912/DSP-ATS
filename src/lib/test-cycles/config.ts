@@ -4,7 +4,8 @@ import { z } from "zod";
 
 export const PERSONA_DOMAIN = "dsp.test";
 
-export const STAGES = ["registration", "round1", "round2", "cut1", "round3"] as const;
+// A cut and its release are two stages, so the time between them can be tried too.
+export const STAGES = ["registration", "round1", "round2", "cut1", "release1", "round3", "cut2", "release2", "aftermath"] as const;
 export type Stage = (typeof STAGES)[number];
 
 // Every test cycle runs on the dates of the January rush, one event a day.
@@ -41,8 +42,15 @@ export const STAGE_INFO: Record<Stage, { label: string; detail: string; now: str
     doneRounds: [1],
   },
   cut1: {
-    label: "After Cut 1",
-    detail: "It is the morning of January 13. Cut 1 is made and released. Professional Night is tonight.",
+    label: "Cut 1 made, not released",
+    detail: "It is late on January 12. Cut 1 is made. Rushees see nothing new yet.",
+    now: "2027-01-12T22:00",
+    liveRound: null,
+    doneRounds: [1, 2],
+  },
+  release1: {
+    label: "Cut 1 released",
+    detail: "It is the morning of January 13. Portals are updated. Professional Night is tonight.",
     now: "2027-01-13T10:00",
     liveRound: null,
     doneRounds: [1, 2],
@@ -54,6 +62,27 @@ export const STAGE_INFO: Record<Stage, { label: string; detail: string; now: str
     liveRound: 3,
     doneRounds: [1, 2],
   },
+  cut2: {
+    label: "Cut 2 made, not released",
+    detail: "It is late on January 13. Cut 2 is made. Rushees see nothing new yet.",
+    now: "2027-01-13T22:00",
+    liveRound: null,
+    doneRounds: [1, 2, 3],
+  },
+  release2: {
+    label: "Cut 2 released",
+    detail: "It is the morning of January 14. Applications are open and Aftermath is tonight.",
+    now: "2027-01-14T10:00",
+    liveRound: null,
+    doneRounds: [1, 2, 3],
+  },
+  aftermath: {
+    label: "Aftermath live",
+    detail: "It is January 14. Only rushees who made Cut 2 are left. Check-in is by code only.",
+    now: "2027-01-14T18:30",
+    liveRound: 4,
+    doneRounds: [1, 2, 3],
+  },
 };
 
 export const nextStage = (s: Stage): Stage | null => STAGES[STAGES.indexOf(s) + 1] ?? null;
@@ -63,9 +92,10 @@ export type PersonaKind = "rushee" | "active" | "pending" | "new_user";
 // Fixed personas. Every test cycle has these, with the same keys and roles, so
 // the same scenario is always one tap away. Bulk personas fill out the rest.
 export const FIXED_PERSONAS: { key: string; kind: PersonaKind; label: string }[] = [
-  { key: "rushee-typical", kind: "rushee", label: "Typical rushee. Goes to everything." },
+  { key: "rushee-typical", kind: "rushee", label: "Typical rushee. Goes to everything, makes both cuts." },
   { key: "rushee-strong", kind: "rushee", label: "Strong candidate. Always makes the cut." },
   { key: "rushee-cut", kind: "rushee", label: "Goes to both open houses, cut at Cut 1." },
+  { key: "rushee-cut2", kind: "rushee", label: "Goes to Rounds 1 to 3, cut at Cut 2." },
   { key: "rushee-no-photo", kind: "rushee", label: "Registered without a photo." },
   { key: "rushee-no-show", kind: "rushee", label: "Registered, never checks in." },
   { key: "rushee-long-name", kind: "rushee", label: "Very long name, nickname and pronouns." },

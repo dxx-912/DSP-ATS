@@ -19,6 +19,7 @@ import {
   serviceClient,
   visibleRows,
   type Client,
+  createTestCycle,
 } from "../helpers";
 
 const PASSWORD = "test-password-1234";
@@ -303,7 +304,7 @@ describe("engine", () => {
     ];
     await svc.from("events").insert(rows.map((r) => ({ cycle_id: data.id, round_number: r.n, name: r.name, voting_enabled: r.v })));
     await svc.from("status_templates").insert(
-      (["registered", "invited_next_round", "not_moving_forward"] as const).map((status) => ({ cycle_id: data.id, status, title: status, body: status })),
+      (["registered", "invited_next_round", "not_moving_forward", "application_open"] as const).map((status) => ({ cycle_id: data.id, status, title: status, body: status })),
     );
     made.push(data.id);
     return data.id;
@@ -425,6 +426,80 @@ describe("engine", () => {
     const a = await names(42);
     expect(await names(42)).toEqual(a);
     expect(await names(43)).not.toEqual(a);
+  });
+
+  it("a cut and its release are separate stages, through to Aftermath", async () => {
+    const id = await newCycle();
+    const first = await populate(svc, id, { name: "x", rushees: 40, actives: 12, stage: "cut1", seed: 9 }, { photos: false });
+    expect(first.released).toEqual([]);
+    const people = async () => {
+      const { data } = await svc.from("rushees").select("id, rushee_pipeline(internal_status, current_round, cut_after_round), rushee_releases(released_status, released_round)").eq("cycle_id", id);
+      return data!.map((r) => ({ id: r.id, p: r.rushee_pipeline!, r: r.rushee_releases! }));
+    };
+    const count = (rows: Awaited<ReturnType<typeof people>>, status: string) => rows.filter((x) => x.r.released_status === status).length;
+    const emails = async () => (await svc.from("email_log").select("id", { count: "exact", head: true }).eq("cycle_id", id)).count;
+
+    // Cut 1 made: the pipeline moved, and nothing was released.
+    let now = await people();
+    const out1 = now.filter((x) => x.p.internal_status === "cut");
+    expect(out1.length).toBeGreaterThan(0);
+    expect(count(now, "registered")).toBe(40);
+    expect(await emails()).toBe(0);
+
+    const rel = await setStage(svc, id, "release1");
+    expect(rel.released).toHaveLength(1);
+    now = await people();
+    for (const x of now) expect(x.r).toEqual(x.p.internal_status === "cut" ? { released_status: "not_moving_forward", released_round: 2 } : { released_status: "invited_next_round", released_round: 3 });
+    expect(await emails()).toBe(40);
+
+    const cut2 = await setStage(svc, id, "cut2");
+    expect(cut2.released).toEqual([]);
+    now = await people();
+    expect(count(now, "application_open")).toBe(0);
+    const in1 = 40 - out1.length;
+    expect(cut2.cuts).toEqual([{ cut: 2, advanced: expect.any(Number), out: expect.any(Number) }]);
+    expect(cut2.cuts[0].advanced + cut2.cuts[0].out).toBe(in1);
+
+    const end = await setStage(svc, id, "aftermath");
+    expect(end.released).toHaveLength(1);
+    now = await people();
+    const on = now.filter((x) => x.r.released_status === "application_open");
+    expect(on).toHaveLength(cut2.cuts[0].advanced);
+    for (const x of on) expect([x.r.released_round, x.p.current_round, x.p.internal_status]).toEqual([4, 4, "active"]);
+    expect(await emails()).toBe(40 + in1);
+
+    // Aftermath is live: code only, and only for people who are still in.
+    const { data: r4 } = await svc.from("events").select("id, checkin_open, voting_state").eq("cycle_id", id).eq("round_number", 4).single();
+    expect([r4!.checkin_open, r4!.voting_state]).toEqual([true, "not_started"]);
+    const { data: here } = await svc.from("check_ins").select("rushee_id, photo_path").eq("event_id", r4!.id);
+    expect(here!.length).toBeGreaterThan(0);
+    for (const c of here!) {
+      expect(c.photo_path).toBeNull();
+      expect(on.map((x) => x.id)).toContain(c.rushee_id);
+    }
+
+    // The scenarios hold.
+    const status = async (key: string) => now.find((x) => x.id === rusheeIds[key])!.r.released_status;
+    const rusheeIds: Record<string, string> = {};
+    for (const key of ["rushee-typical", "rushee-strong", "rushee-cut", "rushee-cut2"]) rusheeIds[key] = await rusheeOf(await personaByKey(id, key));
+    expect(await Promise.all(Object.keys(rusheeIds).map(status))).toEqual(["application_open", "application_open", "not_moving_forward", "not_moving_forward"]);
+    expect(now.find((x) => x.id === rusheeIds["rushee-cut2"])!.p.cut_after_round).toBe(3);
+  });
+
+  it("a cut an admin made by hand is kept when the stage moves on", async () => {
+    const id = await createTestCycle(admin, { stage: "round2", rushees: 12, actives: 6 });
+    made.push(id);
+    const r2 = (await svc.from("events").select("id").eq("cycle_id", id).eq("round_number", 2).single()).data!.id;
+    expect((await admin.client.rpc("close_voting", { p_event_id: r2 })).error).toBeNull();
+    const tally = async () => (await admin.client.rpc("event_tallies", { p_event_id: r2 })).data!.reduce((n, t) => n + t.total, 0);
+    const before = await tally();
+    const board = (await admin.client.rpc("cut_board", { p_cut: 1 })).data!;
+    const keep = board.slice(0, 3).map((b) => b.rushee_id);
+    expect((await admin.client.rpc("make_cut", { p_cut: 1, p_advance: keep, p_by_hand: board.map((b) => b.rushee_id), p_revision: 0 })).error).toBeNull();
+    await setStage(svc, id, "release1");
+    expect(await tally(), "votes after the close are final").toBe(before);
+    const { data } = await svc.from("rushees").select("id, rushee_releases(released_round)").eq("cycle_id", id);
+    expect(data!.filter((r) => r.rushee_releases!.released_round === 3).map((r) => r.id).sort()).toEqual([...keep].sort());
   });
 
   it("simulate adds to the live round, and stages never go backwards", async () => {

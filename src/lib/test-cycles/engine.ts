@@ -17,6 +17,7 @@ import {
   type Stage,
   type TestConfig,
 } from "./config";
+import { byScore, planCut } from "@/lib/cuts";
 import { fakeSelfie, photoFiles, putPhoto, smallPath } from "@/lib/photo-files";
 import { fromLocalInput } from "@/lib/time";
 import { EBOARD_ACTIVES, ROSTER, type RosterActive } from "./roster";
@@ -202,7 +203,7 @@ async function portrait(sex: Sex, n: number): Promise<Buffer | null> {
   return buf;
 }
 
-export type PopulateResult = { personas: number; rushees: number; actives: number; photos: number };
+export type PopulateResult = { personas: number; rushees: number; actives: number; photos: number; released: string[] };
 
 // Creates every persona's account, profile and role, then moves the cycle to input.stage.
 export async function populate(
@@ -326,9 +327,9 @@ export async function populate(
   must(await db.from("door_actives").insert({ cycle_id: cycleId, member_id: doorMember.id }), "door");
 
   await saveConfig(db, cycleId, { rushees: input.rushees, actives: input.actives, seed: input.seed, stage: "registration", live_fill: 0.5, now: stageNow("registration"), selfies: withPhotos });
-  await setStage(db, cycleId, input.stage);
+  const { released } = await setStage(db, cycleId, input.stage);
 
-  return { personas: people.length, rushees: rusheePeople.length, actives: input.actives, photos };
+  return { personas: people.length, rushees: rusheePeople.length, actives: input.actives, photos, released };
 }
 
 // ---------------------------------------------------------------------------
@@ -345,7 +346,7 @@ type RusheeState = {
   cutAfter: number | null;
 };
 type Voter = { memberId: string; sort: number; key: string | null };
-type EventRow = { id: string; round_number: number; voting_enabled: boolean; vote_budget: number };
+type EventRow = { id: string; round_number: number; voting_enabled: boolean; vote_budget: number; voting_state: Enums<"voting_state"> };
 
 type World = {
   cycleId: string;
@@ -359,6 +360,7 @@ const POPULARITY: Record<string, number> = {
   "rushee-strong": 1,
   "rushee-typical": 0.45,
   "rushee-cut": 0,
+  "rushee-cut2": 0.2,
   "rushee-no-show": 0,
   "rushee-no-photo": 0.3,
   "rushee-long-name": 0.3,
@@ -370,7 +372,7 @@ async function load(db: Db, cycleId: string): Promise<World> {
   const config = readConfig(cycle.test_config);
 
   const events = must(
-    await db.from("events").select("id, round_number, voting_enabled, vote_budget").eq("cycle_id", cycleId),
+    await db.from("events").select("id, round_number, voting_enabled, vote_budget, voting_state").eq("cycle_id", cycleId),
     "events",
   );
 
@@ -429,7 +431,7 @@ async function saveConfig(db: Db, cycleId: string, config: TestConfig, registrat
 // ---------------------------------------------------------------------------
 
 function attends(w: World, r: RusheeState, round: number): boolean {
-  if (round === 3 && !(r.status === "active" && r.currentRound >= 3)) return false;
+  if (round >= 3 && !(r.status === "active" && r.currentRound >= round)) return false;
   switch (r.key) {
     case "rushee-no-show":
       return false;
@@ -439,6 +441,8 @@ function attends(w: World, r: RusheeState, round: number): boolean {
       return true;
     case "rushee-cut":
       return round <= 2;
+    case "rushee-cut2":
+      return round <= 3;
   }
   const u = unit(w.config.seed, "attend", round, r.sort);
   if (round === 1) return u < 0.85;
@@ -499,7 +503,8 @@ async function fillRound(db: Db, w: World, round: number, fill: number, live: bo
     must(await db.from("check_ins").upsert(part, { onConflict: "event_id,rushee_id", ignoreDuplicates: true }), "check-ins");
   }
 
-  if (!event.voting_enabled) return { checkIns: checkIns.length, votes: 0 };
+  // If an admin already closed this round on the Rounds screen, its votes are final.
+  if (!event.voting_enabled || event.voting_state === "closed") return { checkIns: checkIns.length, votes: 0 };
 
   const attendees = must(await db.from("check_ins").select("rushee_id").eq("event_id", event.id), "attendees").map((c) => c.rushee_id);
   if (attendees.length === 0) return { checkIns: checkIns.length, votes: 0 };
@@ -525,62 +530,49 @@ async function fillRound(db: Db, w: World, round: number, fill: number, live: bo
   return { checkIns: checkIns.length, votes: votes.length };
 }
 
-// Cut 1: rank on Round 1 plus Round 2 votes, about 45% advance. Ties go to the
-// more popular rushee, then registration order. The strong persona always
-// advances and the cut persona never does, so their scenarios stay stable.
-async function applyCut1(db: Db, w: World, now: string) {
-  if (w.rushees.some((r) => r.currentRound >= 3 || r.cutAfter !== null)) return;
-  const eventIds = [w.events.get(1)?.id, w.events.get(2)?.id].filter((x): x is string => Boolean(x));
-  const totals = new Map<string, number>();
-  for (const v of must(await db.from("votes").select("rushee_id, count").in("event_id", eventIds), "vote totals")) {
-    totals.set(v.rushee_id, (totals.get(v.rushee_id) ?? 0) + v.count);
+// Who the scenarios need in or out of each cut, whatever their votes.
+const SCENARIO_CUTS: Record<1 | 2, Record<string, boolean>> = {
+  1: { "rushee-strong": true, "rushee-typical": true, "rushee-cut2": true, "rushee-cut": false },
+  2: { "rushee-strong": true, "rushee-typical": true, "rushee-cut2": false },
+};
+
+// Makes a cut through the same database function the cut screen uses: about 45% advance,
+// and a tie at the cutoff is settled by hand, here in favor of the more popular. Leaves a
+// cut an admin already made alone.
+async function makeCut(db: Db, w: World, cut: 1 | 2) {
+  const existing = must(await db.from("cuts").select("id").eq("cycle_id", w.cycleId).eq("cut_number", cut), "cuts");
+  if (existing.length) return undefined;
+  const person = new Map(w.rushees.map((r) => [r.id, r]));
+  const rows = must(await db.rpc("test_cycle_scores", { p_cycle_id: w.cycleId, p_cut: cut }), "scores")
+    .map((s) => ({ id: s.rushee_id, score: s.score }))
+    .sort((a, b) => byScore(a, b) || person.get(b.id)!.pop - person.get(a.id)!.pop || person.get(a.id)!.sort - person.get(b.id)!.sort);
+  const cutoff = Math.max(1, Math.round(rows.length * 0.45));
+  const byHand = new Map<string, boolean>();
+  for (const r of rows) {
+    const set = SCENARIO_CUTS[cut][person.get(r.id)!.key ?? ""];
+    if (set !== undefined) byHand.set(r.id, set);
   }
-
-  const ranked = w.rushees
-    .filter((r) => r.status === "active")
-    .sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0) || b.pop - a.pop || a.sort - b.sort);
-  const advanceCount = Math.max(1, Math.round(ranked.length * 0.45));
-  const advance = new Set(ranked.filter((r) => r.key !== "rushee-cut").slice(0, advanceCount).map((r) => r.id));
-  const strong = w.rushees.find((r) => r.key === "rushee-strong");
-  if (strong) advance.add(strong.id);
-
-  const templates = new Map(
-    must(await db.from("status_templates").select("status, title, body").eq("cycle_id", w.cycleId), "templates").map((t) => [t.status, t]),
-  );
-  const invited = templates.get("invited_next_round");
-  const declined = templates.get("not_moving_forward");
-
-  for (const r of ranked) {
-    const ok = advance.has(r.id);
-    r.currentRound = ok ? 3 : 2;
-    r.status = ok ? "active" : "cut";
-    r.cutAfter = ok ? null : 2;
-  }
+  rows.forEach((r, i) => {
+    if (!byHand.has(r.id) && planCut(rows, cutoff, byHand).rows[i].choice === "undecided") byHand.set(r.id, i < cutoff);
+  });
+  const plan = planCut(rows, cutoff, byHand);
   must(
-    await db.from("rushee_pipeline").upsert(
-      ranked.map((r) => ({ rushee_id: r.id, current_round: r.currentRound, internal_status: r.status, cut_after_round: r.cutAfter })),
-    ),
-    "cut pipeline",
+    await db.rpc("test_cycle_cut", {
+      p_cycle_id: w.cycleId,
+      p_cut: cut,
+      p_advance: plan.rows.filter((r) => r.choice === "in").map((r) => r.row.id),
+      p_by_hand: [...byHand.keys()],
+    }),
+    `cut ${cut}`,
   );
-  must(
-    await db.from("rushee_releases").upsert(
-      ranked.map((r) => {
-        const ok = advance.has(r.id);
-        const t = ok ? invited : declined;
-        return {
-          rushee_id: r.id,
-          released_status: ok ? ("invited_next_round" as const) : ("not_moving_forward" as const),
-          released_round: ok ? 3 : 2,
-          title: t?.title ?? (ok ? "You're invited to the next round" : "Thank you for rushing"),
-          message: t?.body ?? "",
-          released_at: now,
-          released_by: null,
-        };
-      }),
-    ),
-    "cut releases",
-  );
-  return { advanced: advance.size, cut: ranked.length - advance.size };
+  return { advanced: plan.in, cut: plan.out };
+}
+
+// Returns the cut's id if this released it, so the caller can send its emails.
+async function releaseCut(db: Db, w: World, cut: 1 | 2, at: string) {
+  const row = must(await db.from("cuts").select("id, released_at").eq("cycle_id", w.cycleId).eq("cut_number", cut).single(), "cut");
+  if (row.released_at) return undefined;
+  return must(await db.rpc("test_cycle_release", { p_cycle_id: w.cycleId, p_cut: cut, p_at: at }), `release ${cut}`);
 }
 
 async function scheduleEvents(db: Db, w: World, stage: Stage) {
@@ -607,54 +599,72 @@ async function scheduleEvents(db: Db, w: World, stage: Stage) {
   }
 }
 
-export type StageResult = { stage: Stage; checkIns: number; votes: number; advanced?: number; cut?: number };
+export type StageResult = {
+  stage: Stage;
+  checkIns: number;
+  votes: number;
+  cuts: { cut: 1 | 2; advanced: number; out: number }[];
+  // Cuts released on the way. Their emails are queued, not sent.
+  released: string[];
+};
 
-// Moves a test cycle forward to `target`: sets the clock to that day,
-// finishes the rounds that are over, makes Cut 1 when due, and fills the live
-// round halfway. Stages only move forward; delete and recreate to go back.
+// Moves a test cycle forward to `target`: sets the clock to that day, then plays every
+// step on the way in order. Stages only move forward; delete and recreate to go back.
 export async function setStage(db: Db, cycleId: string, target: Stage): Promise<StageResult> {
-  const w = await load(db, cycleId);
+  let w = await load(db, cycleId);
   const from = STAGES.indexOf(w.config.stage);
   const to = STAGES.indexOf(target);
+  const result: StageResult = { stage: target, checkIns: 0, votes: 0, cuts: [], released: [] };
   const fresh = !w.rushees.some((r) => r.currentRound > 1 || r.cutAfter !== null) && from === 0;
   if (to < from) throw new Error("Stages only move forward. Delete this cycle and create a new one to start over.");
-  if (to === from && !fresh) return { stage: target, checkIns: 0, votes: 0 };
+  if (to === from && !fresh) return result;
 
   const info = STAGE_INFO[target];
   const now = stageNow(target);
+  const reaches = (s: Stage) => to >= STAGES.indexOf(s);
+  const finished = fresh ? [] : STAGE_INFO[w.config.stage].doneRounds;
   await scheduleEvents(db, w, target);
 
-  let checkIns = 0;
-  let votes = 0;
-  for (const round of info.doneRounds) {
-    const res = await fillRound(db, w, round, 1, false, now);
-    checkIns += res.checkIns;
-    votes += res.votes;
-  }
+  const play = async (round: number, fill: number, live: boolean) => {
+    const res = await fillRound(db, w, round, fill, live, now);
+    result.checkIns += res.checkIns;
+    result.votes += res.votes;
+  };
+  const finish = async (round: number) => {
+    if (info.doneRounds.includes(round) && !finished.includes(round)) await play(round, 1, false);
+  };
+  const cutAndRelease = async (cut: 1 | 2) => {
+    if (reaches(`cut${cut}`)) {
+      const made = await makeCut(db, w, cut);
+      if (made) result.cuts.push({ cut, advanced: made.advanced, out: made.cut });
+    }
+    if (reaches(`release${cut}`)) {
+      const id = await releaseCut(db, w, cut, stageNow(`release${cut}`));
+      if (id) result.released.push(id);
+    }
+    w = await load(db, cycleId); // who is still in has changed
+  };
 
-  if (to >= STAGES.indexOf("round2")) {
+  await finish(1);
+  if (reaches("round2")) {
     const bump = w.rushees.filter((r) => r.status === "active" && r.currentRound < 2);
     if (bump.length) {
       must(
         await db.from("rushee_pipeline").upsert(bump.map((r) => ({ rushee_id: r.id, current_round: 2, internal_status: r.status, cut_after_round: r.cutAfter }))),
         "round 2",
       );
-      for (const r of bump) r.currentRound = 2;
     }
   }
-
-  let cut: Awaited<ReturnType<typeof applyCut1>>;
-  if (to >= STAGES.indexOf("cut1")) cut = await applyCut1(db, w, now);
+  await finish(2);
+  await cutAndRelease(1);
+  await finish(3);
+  await cutAndRelease(2);
 
   const fill = 0.5;
-  if (info.liveRound) {
-    const res = await fillRound(db, w, info.liveRound, fill, true, now);
-    checkIns += res.checkIns;
-    votes += res.votes;
-  }
+  if (info.liveRound) await play(info.liveRound, fill, true);
 
   await saveConfig(db, cycleId, { ...w.config, stage: target, live_fill: fill, now }, target === "registration");
-  return { stage: target, checkIns, votes, ...(cut ?? {}) };
+  return result;
 }
 
 // More of the live round happens: about a quarter of the night's check-ins and votes.
