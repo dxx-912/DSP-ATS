@@ -24,6 +24,11 @@ new user with no role. You can also type any seed email, like `seed.rushee042@g.
 It only renders when `NODE_ENV=development` and Supabase is local, accepts `seed.*` emails only,
 and is removed from production builds (`pnpm check:bundle` fails if it ships).
 
+### Email
+
+The "Application update" email goes to Mailpit, at http://127.0.0.1:55324, never to a real inbox.
+Away from local Supabase it goes through Resend, to UCLA addresses only. Test cycles send nothing there.
+
 ### The demo cycle
 
 Winter 2027 is active and mid rush. Dates are relative to when you seed:
@@ -65,4 +70,7 @@ for a clean demo.
 
 ## Vercel
 
-Import the GitHub repo and set the four variables from `.env.example`. `SUPABASE_SECRET_KEY` must not start with `NEXT_PUBLIC_`.
+Import the GitHub repo and set the variables from `.env.example`. `SUPABASE_SECRET_KEY` and `RESEND_API_KEY` must not start with `NEXT_PUBLIC_`.
+
+Releases need `RESEND_API_KEY` (sending access only) and `APP_URL` (the live https address). `EMAIL_FROM` is optional.
+Resend's free plan stops at 100 emails a day, sign in codes included, so a full release needs a paid plan.

@@ -31,7 +31,8 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | rushee_releases | own row: read | read, active cycle | all; insert and update only through the release function |
 | check_ins | insert own through the check-in function with a valid code, plus a selfie in Rounds 1 to 3; read own | read, active cycle; door actives check in by name through a function | all |
 | door_actives | none | own row only, active cycle | read; add and remove through `set_door_active` |
-| votes | none | insert, update and delete own while the event is open; read own | no direct read of individual rows |
+| votes | none | read own; write only through `cast_votes`, while the event is open | same as an active. No read of other people's rows |
+| vote_ballots | none | own row only | own row only |
 | vote tallies (function) | none | totals for closed events | totals for closed events; participation count for open events |
 | comments | none | read all, active cycle; insert own; update and delete own | all, including delete |
 | applications | own: read and write until submitted or reopened | read, active cycle | all |
@@ -43,6 +44,7 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | evaluations, evaluation_scores | none | own: read and write. Others for the same rushee only after submitting own. All in the active cycle once scoring is locked | all |
 | deliberation_* | none | read the current item; cast own vote while voting is open; totals only after reveal | all |
 | bid_calls, rejection_calls | none | read and update calls assigned to self | all |
+| cuts, cut_decisions | none | none | read; write only through `make_cut` and `release_cut` |
 | email_log, audit_log | none | none | read |
 
 ## Past cycles
@@ -87,6 +89,21 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 - Active personas use real names from the public chapter site (src/lib/test-cycles/roster.ts, server only). They are still `@dsp.test` accounts, not linked to the real person's account. Nothing but the name, NIB status and e-board position is real. Rushees are always generated.
 - Test personas are hidden from the Members page and the pending count.
 - Test cycles run on the rush dates (January 11 to 15, 2027) with a simulated "now" in `test_config.now`. `private.cycle_now()` and `getActiveCycle()` both use it. Real cycles always use real time.
+
+## Voting
+
+- One round is open at a time, opened and closed by admins. Closing is final, because totals show from then on.
+- `cast_votes` saves a whole ballot in one transaction: it checks the voter, the open round, the budget and who can receive votes. The same save sent twice counts once. A save based on an old copy is refused.
+- Only rushees checked in to that event can receive votes, or ones an admin added as an exception.
+- While a round is open, admins see only how many have voted. Undoing a check-in returns the votes without saying how many there were.
+
+## Cuts, releases and emails
+
+- `make_cut` changes internal status only. It is refused until the rounds it ranks on are closed, when a tie at the cutoff is not settled by hand, and after the release.
+- `release_cut` is the only way a decision reaches `rushee_releases`. The same transaction queues one email per person. Calling it twice changes nothing.
+- The database hands each queued email to one sender only. Admins can send failed ones again. One that may have arrived keeps its key and is not sent again after 23 hours, because Resend forgets keys after 24.
+- The email is one fixed text with no name and no result. `email_log` does not hold the result either.
+- With local Supabase, email goes only to Mailpit. Anywhere else it goes through Resend, only to UCLA addresses, and test cycles are marked as skipped.
 
 ## Event changes
 

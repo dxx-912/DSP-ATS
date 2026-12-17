@@ -56,7 +56,19 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 - Unique on (event_id, voter_member_id, rushee_id)
 - Enforced in a Postgres function: the sum of count per voter per event is at most vote_budget, voting_state is open, the rushee is votable for that event.
 
+**vote_ballots**: one per voter and event, so a save repeated on weak signal counts once
+- event_id, voter_member_id, revision, save_id, voted
+
 Tallies come from a security definer function that returns totals only when the event is closed (and participation only, for admins, while open).
+
+## Cuts
+
+**cuts**: one row per cut, kept after release
+- cycle_id, cut_number (1 | 2), revision, made_by, made_at, released_by, released_at
+- Unique on (cycle_id, cut_number)
+
+**cut_decisions**
+- cut_id, rushee_id, advance, by_hand (an admin chose this person instead of following the ranking)
 
 ## Comments
 
@@ -129,7 +141,8 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 ## System
 
 **email_log**
-- recipient_user_id, template, resend_id, status, sent_at
+- cut_id, rushee_id, to_email, status (queued | sending | sent | failed | skipped), attempts, send_key, unsure_since, claimed_at, sent_at, provider_id, error
+- Unique on (cut_id, rushee_id). Queued in the same transaction as the release.
 
 **audit_log**
 - actor_user_id, action, target_table, target_id, details (jsonb), created_at
