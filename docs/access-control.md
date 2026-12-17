@@ -23,9 +23,9 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 
 | Table | Rushee | Active | Admin |
 |---|---|---|---|
-| profiles | own row: read and update | read rows of rushees in the active cycle, and other members | all |
+| profiles | own row: read; update until Round 3 | read rows of rushees in the active cycle, and other members | all, except people who only rushed in older cycles |
 | members | none | read approved members (name only) | all |
-| cycles, events | read the active cycle and its events (no checkin_code) | read active cycle | all |
+| cycles, events | read the active cycle and its events (no checkin_code) | read active cycle | all, current cycle and the two before it |
 | rushees | own row: read; update until Round 3 | read rows in the active cycle | all, current cycle and the two before it |
 | rushee_pipeline | none | read, active cycle | all |
 | rushee_releases | own row: read | read, active cycle | all; insert and update only through the release function |
@@ -47,14 +47,14 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 ## Past cycles
 
 - Actives can only see the active cycle.
-- Admins can see the current cycle and the two before it.
+- Admins can see the current cycle and the two before it. `private.admin_cycle_ids()` decides which, by `cycles.activated_at`, and every admin policy on cycle data uses it. Drafts and test cycles are always included.
 - Re-rusher badges for actives come from a function that returns only the furthest round reached in prior cycles, not the prior record itself.
 
 ## Storage
 
 - All buckets are private. No public URLs.
 - Signed URLs are generated server side after a role check, and expire within minutes.
-- photos: rushee uploads own; actives and admins read, active cycle only.
+- photos: no storage policies at all, so nobody can read, link, upload or delete with their own session. `src/lib/data/photos.ts` is the only code that touches the bucket. It asks `readable_photos()` as the signed in user, then makes 10 minute links. Build every new bucket the same way. A read policy would let that person make their own link for any length of time.
 - resumes: rushee uploads and reads own; actives and admins read.
 - transcripts: rushee uploads and reads own; admins only read. Never rendered on presenter view.
 
@@ -86,6 +86,12 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 - Active personas use real names from the public chapter site (src/lib/test-cycles/roster.ts, server only). They are still `@dsp.test` accounts, not linked to the real person's account. Nothing but the name, NIB status and e-board position is real. Rushees are always generated.
 - Test personas are hidden from the Members page and the pending count.
 - Test cycles run on the rush dates (January 11 to 15, 2027) with a simulated "now" in `test_config.now`. `private.cycle_now()` and `getActiveCycle()` both use it. Real cycles always use real time.
+
+## Event changes
+
+- Admin edits and deletions of events are written to audit_log with the old and new values.
+- Once voting has opened for a round, its vote budget cannot change and it cannot be deleted.
+- A cycle cannot be activated until Round 3 has a start time, and an active cycle cannot lose it.
 
 ## Check-in
 

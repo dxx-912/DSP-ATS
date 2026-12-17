@@ -245,66 +245,18 @@ describe("rushee", () => {
   });
 });
 
+// Who can reach the files themselves is covered in access-fixes.test.ts.
 describe("photos bucket", () => {
-  let me: Rushee;
-  let other: Rushee;
-  let active: MemberUser;
-  let pending: MemberUser;
-  const otherPath = () => `${cycleId}/${other.rushee.id}/registration-${randomUUID().slice(0, 8)}.jpg`;
-  let otherPhoto: string;
-  let myPhoto: string;
-
-  beforeAll(async () => {
-    me = await createRushee();
-    other = await createRushee();
-    active = await createMember("active", "approved");
-    pending = await createMember("active", "pending");
-    otherPhoto = otherPath();
-    expect((await uploadPhoto(other.client, otherPhoto)).error).toBeNull();
-    myPhoto = `${cycleId}/${me.rushee.id}/registration-${randomUUID().slice(0, 8)}.jpg`;
-    expect((await uploadPhoto(me.client, myPhoto)).error).toBeNull();
-  });
-
-  it("a rushee can upload, register and download their own photo", async () => {
-    const { error } = await me.client.rpc("set_my_registration_photo", { p_path: myPhoto });
-    expect(error).toBeNull();
-    const { data } = await me.client.storage.from("photos").createSignedUrl(myPhoto, 60);
-    expect(data?.signedUrl).toBeTruthy();
-  });
-
-  it("a rushee cannot upload into another rushee's folder or outside the registration name", async () => {
-    expect((await uploadPhoto(me.client, otherPath())).error).not.toBeNull();
-    expect((await uploadPhoto(me.client, `${cycleId}/${me.rushee.id}/checkin-x.jpg`)).error).not.toBeNull();
-    expect((await uploadPhoto(me.client, `${pastCycle.id}/${me.rushee.id}/registration-x.jpg`)).error).not.toBeNull();
-  });
-
-  it("a rushee cannot read another rushee's photo", async () => {
-    expect((await me.client.storage.from("photos").download(otherPhoto)).error).not.toBeNull();
-    const { data } = await me.client.storage.from("photos").createSignedUrl(otherPhoto, 60);
-    expect(data?.signedUrl).toBeFalsy();
-    const { data: list } = await me.client.storage.from("photos").list(`${cycleId}/${other.rushee.id}`);
-    expect(list ?? []).toEqual([]);
-  });
-
-  it("a rushee cannot point their record at someone else's photo", async () => {
-    const { error } = await me.client.rpc("set_my_registration_photo", { p_path: otherPhoto });
-    expect(error).not.toBeNull();
-  });
-
-  it("an active can read any photo in the active cycle but cannot upload", async () => {
-    expect((await active.client.storage.from("photos").download(otherPhoto)).error).toBeNull();
-    expect((await uploadPhoto(active.client, otherPath())).error).not.toBeNull();
-  });
-
-  it("an active cannot delete photos", async () => {
-    await active.client.storage.from("photos").remove([otherPhoto]);
-    expect((await serviceClient().storage.from("photos").download(otherPhoto)).error).toBeNull();
-  });
-
-  it("pending members and users with no role cannot read photos", async () => {
-    const plain = await createUser();
-    expect((await pending.client.storage.from("photos").download(otherPhoto)).error).not.toBeNull();
-    expect((await plain.client.storage.from("photos").download(otherPhoto)).error).not.toBeNull();
+  it("a rushee can point their record at their own photo, not at anyone else's", async () => {
+    const me = await createRushee();
+    const other = await createRushee();
+    const mine = `${cycleId}/${me.rushee.id}/registration-${randomUUID().slice(0, 8)}.jpg`;
+    const theirs = `${cycleId}/${other.rushee.id}/registration-${randomUUID().slice(0, 8)}.jpg`;
+    const svc = serviceClient();
+    expect((await uploadPhoto(svc, mine)).error).toBeNull();
+    expect((await uploadPhoto(svc, theirs)).error).toBeNull();
+    expect((await me.client.rpc("set_my_registration_photo", { p_path: mine })).error).toBeNull();
+    expect((await me.client.rpc("set_my_registration_photo", { p_path: theirs })).error).not.toBeNull();
   });
 
   it("the bucket is private", async () => {
@@ -479,6 +431,7 @@ describe("admin cycle setup", () => {
       await actAs(db, admin.id);
       const { rows } = await db.query("select * from public.create_cycle('Next one')");
       await db.query("select public.close_cycle($1)", [cycleId]);
+      await db.query("update public.events set starts_at = now() + interval '3 days' where cycle_id = $1 and round_number = 3", [rows[0].id]);
       await db.query("select public.activate_cycle($1)", [rows[0].id]);
       const { rows: log } = await db.query(
         "select action from public.audit_log where action in ('cycle.close', 'cycle.activate') and actor_user_id = $1 order by created_at",

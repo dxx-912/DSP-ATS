@@ -4,7 +4,8 @@ import { Header } from "@/components/header";
 import { RusheeProfileForm } from "@/components/rushee/profile-form";
 import { Card, EmptyState, Loading, Page, TextLink } from "@/components/ui";
 import { requireRushee } from "@/lib/auth/viewer";
-import { getActiveCycle, signPhotos } from "@/lib/data/cycle";
+import { getActiveCycle } from "@/lib/data/cycle";
+import { signPhotos } from "@/lib/data/photos";
 import { createClient } from "@/lib/supabase/server";
 import { updateProfile } from "./actions";
 

@@ -184,9 +184,9 @@ describe("sandbox", () => {
     const realPath = `${real.cycleId}/${real.rushee.rushee.id}/registration-sandbox.jpg`;
     await svc.storage.from("photos").upload(testPath, TINY_JPEG, { contentType: "image/jpeg", upsert: true });
     await svc.storage.from("photos").upload(realPath, TINY_JPEG, { contentType: "image/jpeg", upsert: true });
-    expect((await real.active.client.storage.from("photos").download(testPath)).error).not.toBeNull();
-    expect((await personaActive.client.storage.from("photos").download(realPath)).error).not.toBeNull();
-    expect((await personaActive.client.storage.from("photos").download(testPath)).error).toBeNull();
+    expect((await real.active.client.rpc("readable_photos", { p_paths: [testPath] })).data).toEqual([]);
+    expect((await personaActive.client.rpc("readable_photos", { p_paths: [realPath] })).data).toEqual([]);
+    expect((await personaActive.client.rpc("readable_photos", { p_paths: [testPath] })).data).toEqual([testPath]);
   });
 
   it("participation counts members of the event's own world", async () => {

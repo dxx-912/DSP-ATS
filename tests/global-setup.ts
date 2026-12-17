@@ -16,6 +16,10 @@ export default function setup() {
   process.env.TEST_SUPABASE_URL = status.API_URL;
   process.env.TEST_PUBLISHABLE_KEY = status.PUBLISHABLE_KEY;
   process.env.TEST_SECRET_KEY = status.SECRET_KEY;
+  // The app's own server modules read these. Local values only, checked above.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = status.API_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = status.PUBLISHABLE_KEY;
+  process.env.SUPABASE_SECRET_KEY = status.SECRET_KEY;
   process.env.TEST_DB_URL = status.DB_URL;
   process.env.TEST_MAILPIT_URL = status.MAILPIT_URL;
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { removePhoto, uploadPhoto } from "@/lib/data/photos";
 import { YEARS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -53,7 +54,9 @@ export function photoFrom(formData: FormData): File | null {
   return f instanceof File && f.size > 0 ? f : null;
 }
 
-// Uploads as the rushee (storage RLS checks the folder), then points their record at it.
+// Uploads to the rushee's own folder, then points their record at it. The database checks
+// the path and the edit lock, and the upload is removed if it refuses.
+// cycleId and rusheeId must come from the signed in rushee's own row.
 export async function saveRegistrationPhoto(
   supabase: Supabase,
   cycleId: string,
@@ -64,9 +67,11 @@ export async function saveRegistrationPhoto(
   if (!ext) return "Use a JPG, PNG or WebP photo";
   if (file.size > 5 * 1024 * 1024) return "Photo must be under 5 MB";
   const path = `${cycleId}/${rusheeId}/registration-${randomUUID().slice(0, 8)}.${ext}`;
-  const { error } = await supabase.storage.from("photos").upload(path, file, { contentType: file.type });
-  if (error) return "Photo upload failed. Try again.";
+  if (!(await uploadPhoto(path, file))) return "Photo upload failed. Try again.";
   const { error: setError } = await supabase.rpc("set_my_registration_photo", { p_path: path });
-  if (setError) return "Photo upload failed. Try again.";
+  if (setError) {
+    await removePhoto(path);
+    return "Photo upload failed. Try again.";
+  }
   return null;
 }

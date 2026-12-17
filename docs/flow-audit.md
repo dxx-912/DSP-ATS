@@ -1,6 +1,18 @@
 # Flow audit
 
-Checked on December 16, 2026 against CLAUDE.md, at commit `1ca87e9`. No app code, migrations or other docs were changed.
+First checked on December 16, 2026 against CLAUDE.md, at commit `1ca87e9`. Rows marked **Fixed** were updated later the same day. Everything else is as first found.
+
+## Fix log
+
+**Step 1, security** (migration `20261216000003_access_fixes.sql`, tests in `tests/rls/access-fixes.test.ts`)
+
+| Item | Now | Proof |
+|---|---|---|
+| Storage links | The photos bucket has no access policies, so no signed in user can read, link, upload or delete. The server asks the database whether this person may see the photo, then makes a 10 minute link. | The 1 year link attempt is refused for signed out, no role, the rushee in the photo, another rushee, pending, revoked, approved active, new initiate and admin. The test fails if the old policy is put back. |
+| Past cycles | Admins read the current cycle and the two before it, across every table, the vote totals and photos. Drafts and test cycles stay readable. | Four closed cycles: the first two are readable, the older two are not, in 11 separate checks. |
+| Round 3 edit lock | A trigger on `profiles` refuses direct updates too, and stays on after the cycle closes. | Each of the four fields is refused directly, and so is the function. |
+| Event edits | Edits and deletions are logged with old and new values. Once voting has opened, the vote budget is fixed and the round cannot be deleted. | Tests for open and closed voting, plus a save on the Cycle screen that wrote one log row. |
+| Activation | Refused until Round 3 has a start time. An active cycle cannot lose it. | Tests, and the message seen on screen. |
 
 **Status:** Pass, Partial, Fail, Not built, Could not test. A Pass means a test covered it or it was done by hand and the result was seen.
 
@@ -29,7 +41,7 @@ There were no failures. The suite has no browser tests and no tests for features
 | Step | Status | Evidence | What is missing |
 |---|---|---|---|
 | 1. Sign in | Pass | Gmail was refused on screen. A UCLA address got a code and reached the "I'm rushing" choice. `phase0.test.ts` "sign in is UCLA only". | See security rule 6 about proving the address. |
-| 2. Register | Partial | Registered on screen with every field. Refused without a photo. Edited the major before Round 3. With registration closed, a new user saw "Registration is not open". | The Round 3 edit lock can be skipped. After Round 3 started, the app's function refused, but a direct update to `profiles` still changed name and phone. The existing test covers only the function. |
+| 2. Register | Pass | Registered on screen with every field. Refused without a photo. Edited the major before Round 3. With registration closed, a new user saw "Registration is not open". **Fixed:** after Round 3 starts, edits are refused through the function and directly. | |
 | 3. Portal | Pass | Saw profile, released status, next event and check-in card in Rounds 1 to 3. | Next steps for application and booking come with those features. |
 | 4. Check in, Rounds 1 to 3 | Fail | Checked in on screen in all three rounds with the code alone. Probes in Rounds 2 and 3 also worked, and the saved row had no photo. Wrong codes were refused. | The selfie, on screen and as a database rule. |
 | 5. Check in, Round 4 | Partial | In a rolled back database transaction, a rushee set to Round 4 by hand checked in with the code only. | In the app nobody can be released past Round 3. With Aftermath check-in open, an advanced rushee had no check-in card. |
@@ -86,24 +98,24 @@ None of the four can be finished yet.
 
 | Rule | Status | Evidence | What is missing |
 |---|---|---|---|
-| 1. Access enforced in the database | Partial | Every table has RLS and a policy (`phase0.test.ts`). Signed out visitors were refused on all 12 tables. Rushee, pending and active writes to protected tables were refused. | The Round 3 edit lock is enforced only in a function, so a direct update gets past it. |
+| 1. Access enforced in the database | Pass | Every table has RLS and a policy (`phase0.test.ts`). Signed out visitors were refused on all 12 tables. Rushee, pending and active writes to protected tables were refused. **Fixed:** the Round 3 edit lock now holds against direct updates. | Repeat for each new table. |
 | 2. Rushees cannot read internal data | Pass | A rushee read only their own rows. Joins, filters and other people's IDs returned nothing internal. Everything they could read, and five refusal messages, were identical before and after an unreleased cut. So was the portal text. `check-in.test.ts` covers the check-in refusal. | Repeat for each new table. Two small items are listed under "Leak risks". |
 | 3. Votes are anonymous | Pass | Another active and an admin each read 0 of other people's votes. `phase1.test.ts` "everyone reads only their own vote rows, admins included". | |
 | 4. Transcripts | Not built | No transcript table or bucket. | All of it. |
-| 5. Private files, links expire in minutes | Fail | The bucket is private and the app's links last 10 minutes. But an active used the storage API to make their own 1 year photo link. It still opened after they were revoked. | A way to stop members making their own links, before selfies, resumes and transcripts are added. |
+| 5. Private files, links expire in minutes | Pass | **Fixed.** Nobody can make their own link, whatever their role. Links come from the server after a role check and last 10 minutes. A link made just before someone is revoked still works for up to 10 minutes. | Repeat for the resume and transcript buckets. |
 | 6. UCLA accounts only | Partial | Gmail, lookalike domains, subdomains and `@dsp.test` were refused. Changing an account to Gmail failed at confirmation. | The running local stack let someone sign up with a password using a UCLA address they had not proved they own. `config.toml` now has `enable_confirmations = true`, but the local containers are older than that change. The hosted setting was not checked. |
 | 7. Secret key stays on the server | Pass | `check:bundle` and a separate search of the browser files. | |
 | 8. Emails never contain decisions | Not built | The only email is the sign in code. | The "Application update" email and a test for it. |
 | 9. Audit log | Partial | Role changes, approvals, revokes and check-in changes were logged. | Cuts, releases, final decisions, exports and transcript views do not exist yet. The test cycle's cut was logged only as a stage change. |
-| 10. Cycle limits and purge | Fail | Actives saw 0 rushees outside the active cycle. An admin could read all 7 past cycles in the local database, and a rushee in one of them. | The limit of two past cycles for admins, and the purge. |
+| 10. Cycle limits and purge | Partial | **Fixed:** admins read the current cycle and the two before it, nothing older. Actives read the active cycle only. | The purge, planned for after rush. |
 
 ### Leak risks
 
 No way was found for a rushee to see votes, scores, other rushees, internal status or an unreleased cut.
 
-1. **Long lived photo links.** Rule 5 above. This matters most once transcripts exist.
+1. **Long lived photo links.** Fixed. See rule 5 above.
 2. **Unproved UCLA addresses.** If "Confirm email" is off on the hosted project, anyone could sign up as someone else. If no admin exists yet, that includes the `BOOTSTRAP_ADMIN_EMAIL` address, which becomes admin automatically.
-3. **Admins can read every past cycle.** Rule 10 above.
+3. **Admins can read every past cycle.** Fixed. See rule 10 above.
 4. **Small:** through the API, a released cut rushee can still read the name and place of Aftermath and Bid Interviews. Rushees can also read each round's voting state and the cycle's `scoring_locked` flag. None of these reveal a decision about a person.
 
 ## Acceptance checks
@@ -136,6 +148,8 @@ No way was found for a rushee to see votes, scores, other rushees, internal stat
 
 ## Disagreements
 
+**Docs fixed.** The docs now match CLAUDE.md on every row below. The code still differs where the row says so, until that feature is built.
+
 | Topic | CLAUDE.md | Docs or code |
 |---|---|---|
 | Selfie | Required in Rounds 1 to 3 | PRD F4 and F5, build plan Phase 2, the data model ("not used") and access-control.md all describe code only. The code matches them. |
@@ -150,16 +164,13 @@ No way was found for a rushee to see votes, scores, other rushees, internal stat
 
 ## Unclear in CLAUDE.md
 
-1. Does moving from Aftermath to Bid Interviews need a release and an email, since everyone advances?
-2. Is there check-in for Bid Interviews? The admin screen offers it today.
-3. What should the door see when someone by name has been cut but not released, or released as not moving forward?
-4. If Round 3 has no start time, when do profile edits close? From reading the code, they never would.
+All four were answered on December 16, 2026 and added to CLAUDE.md: no release or email between Aftermath and Bid Interviews, no check-in for Bid Interviews, one door message whatever the reason, and no activation without a Round 3 start time.
 
 ## Risks to check before launch
 
 - **Sign in limits.** `config.toml` allows 30 emails an hour, and 30 sign ins and 30 code checks per 5 minutes from one IP address. The app sends these from its own server, so many users may share one address. With 150 to 200 rushees this could block registration or the door. The hosted values were not checked.
 - **Hosted site URL.** The hosted block in `config.toml` still says `http://localhost:3000`.
-- **Unlogged event edits.** In a rolled back transaction, an admin changed a vote budget while voting was open and deleted a round. Neither wrote to the audit log. CLAUDE.md does not require it, but both affect results.
+- **Unlogged event edits.** Fixed. Edits and deletions are logged, and the vote budget locks once voting opens.
 
 ## Local data after this audit
 

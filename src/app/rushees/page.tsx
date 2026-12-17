@@ -3,7 +3,8 @@ import { Users } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { EmptyState, Loading, Page } from "@/components/ui";
 import { isAdmin, requireMember } from "@/lib/auth/viewer";
-import { currentOrNextEvent, getActiveCycle, signPhotos } from "@/lib/data/cycle";
+import { currentOrNextEvent, getActiveCycle } from "@/lib/data/cycle";
+import { signPhotos } from "@/lib/data/photos";
 import { createClient } from "@/lib/supabase/server";
 import { Roster, type RosterRow } from "./roster";
 

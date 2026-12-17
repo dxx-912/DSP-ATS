@@ -16,6 +16,8 @@ const uuid = z.string().uuid();
 function friendly(message: string) {
   if (/admin access required|row-level security|permission denied/i.test(message)) return "Only admins can do this.";
   if (/close the current cycle/i.test(message)) return "Close the current active cycle first.";
+  if (/round 3 needs a start time/i.test(message)) return "Give Round 3 a start time first. Profile edits close when it starts.";
+  if (/voting has opened/i.test(message)) return "Voting has opened for this round, so its votes per active are locked.";
   if (/duplicate key.*cycles_name/i.test(message)) return "A cycle with that name already exists.";
   if (/ends_at|check constraint "events_check"/i.test(message)) return "End time must be after the start time.";
   return "Could not save. Try again.";

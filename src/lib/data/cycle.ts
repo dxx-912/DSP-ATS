@@ -52,15 +52,3 @@ export function currentOrNextEvent(events: CycleEvent[], now = new Date()) {
 export function isLive(e: Pick<CycleEvent, "starts_at" | "ends_at">, now = new Date()) {
   return Boolean(e.starts_at && e.ends_at && new Date(e.starts_at) <= now && new Date(e.ends_at) > now);
 }
-
-const SIGNED_URL_SECONDS = 600;
-
-// Short lived signed URLs, created as the viewer so storage RLS decides access.
-export async function signPhotos(supabase: Supabase, paths: (string | null | undefined)[]) {
-  const unique = [...new Set(paths.filter((p): p is string => Boolean(p)))];
-  const out = new Map<string, string>();
-  if (unique.length === 0) return out;
-  const { data } = await supabase.storage.from("photos").createSignedUrls(unique, SIGNED_URL_SECONDS);
-  for (const row of data ?? []) if (row.path && row.signedUrl) out.set(row.path, row.signedUrl);
-  return out;
-}

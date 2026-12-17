@@ -45,6 +45,7 @@ export type EventFormValues = {
   ends_at: string;
   voting_enabled: boolean;
   vote_budget: number;
+  budget_locked: boolean;
   summary: string;
   badge: { label: string; tone: Tone } | null;
 };
@@ -88,7 +89,7 @@ export function EventEditor({ event }: { event: EventFormValues }) {
         </div>
         <div className="grid items-end gap-4 sm:grid-cols-2">
           <Switch name="voting_enabled" defaultChecked={event.voting_enabled} label="Voting" description="Actives vote on rushees this round" />
-          <Input label="Votes per active" type="number" name="vote_budget" min={1} max={20} defaultValue={event.vote_budget} className="tabular" />
+          <Input label="Votes per active" type="number" name="vote_budget" min={1} max={20} defaultValue={event.vote_budget} readOnly={event.budget_locked} hint={event.budget_locked ? "Locked, voting has opened" : undefined} className="tabular" />
         </div>
         <SaveRow state={state} pending={pending} label="Save event" />
       </form>

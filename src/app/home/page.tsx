@@ -4,7 +4,8 @@ import { CalendarPlus, ChevronRight, Clock, MapPin, Settings2 } from "lucide-rea
 import { MemberHeader } from "@/components/header";
 import { Avatar, Badge, ButtonLink, Card, EmptyState, List, Loading, Meter, Page, Section, Stat, cx, focusRing } from "@/components/ui";
 import { displayName, isAdmin, requireMember } from "@/lib/auth/viewer";
-import { currentOrNextEvent, getActiveCycle, isLive, signPhotos, type CycleEvent } from "@/lib/data/cycle";
+import { currentOrNextEvent, getActiveCycle, isLive, type CycleEvent } from "@/lib/data/cycle";
+import { signPhotos } from "@/lib/data/photos";
 import { VOTING } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { daysAgo, formatDay, formatEventWhen } from "@/lib/time";

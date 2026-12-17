@@ -130,6 +130,7 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
                           ends_at: toLocalInput(e.ends_at),
                           voting_enabled: e.voting_enabled,
                           vote_budget: e.vote_budget,
+                          budget_locked: e.voting_state !== "not_started",
                           summary: `${formatEventWhen(e.starts_at, e.ends_at, now)}${e.location ? ` · ${e.location}` : ""}`,
                           badge: live
                             ? { label: "Live", tone: "gold" }

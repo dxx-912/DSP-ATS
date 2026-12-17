@@ -3,7 +3,8 @@ import { Camera, Check, ChevronRight, Clock, MapPin, Pencil } from "lucide-react
 import { Header } from "@/components/header";
 import { Avatar, Badge, ButtonLink, Card, Skeleton, cx, focusRing } from "@/components/ui";
 import { displayName, requireRushee } from "@/lib/auth/viewer";
-import { currentOrNextEvent, getActiveCycle, isLive, signPhotos, type CycleEvent } from "@/lib/data/cycle";
+import { currentOrNextEvent, getActiveCycle, isLive, type CycleEvent } from "@/lib/data/cycle";
+import { signPhotos } from "@/lib/data/photos";
 import { RELEASED } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, formatEventWhen } from "@/lib/time";
