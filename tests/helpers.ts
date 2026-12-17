@@ -20,7 +20,7 @@ export const serviceClient = (): Client => createClient<Database>(env().url, env
 
 export type TestUser = { id: string; email: string; client: Client };
 
-const PASSWORD = "test-password-1234";
+export const PASSWORD = "test-password-1234";
 
 export function testEmail(domain = "g.ucla.edu") {
   return `test.${randomUUID().slice(0, 8)}@${domain}`;

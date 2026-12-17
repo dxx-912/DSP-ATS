@@ -100,7 +100,7 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
           {selected.status === "active" && <CycleStatusButton id={selected.id} to="closed" label="Close cycle" />}
         </Card>
 
-        <div className="grid gap-x-6 lg:grid-cols-[1fr_1.4fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <div>
             <Section title="Settings">
               <Card>

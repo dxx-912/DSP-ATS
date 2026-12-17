@@ -52,3 +52,21 @@ export function currentOrNextEvent(events: CycleEvent[], now = new Date()) {
 export function isLive(e: Pick<CycleEvent, "starts_at" | "ends_at">, now = new Date()) {
   return Boolean(e.starts_at && e.ends_at && new Date(e.starts_at) <= now && new Date(e.ends_at) > now);
 }
+
+// The round the chapter is on: the latest one that has started or has check-in open, or
+// the round rushees were moved into by a cut, if that is further. Round 1 before rush.
+export function currentRound(
+  events: Pick<CycleEvent, "round_number" | "starts_at" | "checkin_open">[],
+  now: Date,
+  pipeline: { current_round: number; internal_status: string }[],
+) {
+  const started = events.filter((e) => e.checkin_open || (e.starts_at && new Date(e.starts_at) <= now)).map((e) => e.round_number);
+  const moved = pipeline.filter((p) => p.internal_status !== "cut").map((p) => p.current_round);
+  return Math.max(1, ...started, ...moved);
+}
+
+// Someone cut after Round 2 is still in Round 2, and not in Round 3.
+export function isInRound(p: { internal_status: string; cut_after_round: number | null } | null, round: number) {
+  if (!p || p.internal_status !== "cut") return true;
+  return p.cut_after_round !== null && p.cut_after_round >= round;
+}

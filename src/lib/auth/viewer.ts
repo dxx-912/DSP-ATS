@@ -69,6 +69,13 @@ export async function requireAdmin(): Promise<Viewer> {
   return viewer;
 }
 
+// An active an admin picked to check people in at the door. Admins have their own screen.
+export const isDoorActive = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("can_run_door");
+  return data === true;
+});
+
 export function displayName(profile: Pick<Tables<"profiles">, "preferred_name" | "full_name" | "email"> | null) {
   if (!profile) return "";
   return profile.preferred_name || profile.full_name || profile.email;

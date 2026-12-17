@@ -36,7 +36,7 @@ Status labels and tones live in `src/lib/status.ts`. Use them, so "Registered" l
 ## Rules
 
 - Touch targets at least 44px (`size="md"` buttons, inputs are 48px).
-- Photos: always `Avatar` or a sized `img` with `loading="lazy"`. Upload paths resize on the device first.
+- Photos: `Avatar`, `PhotoTile` or a sized `img` with `loading="lazy"`. Lists load the small copy (`signSmallPhotos`). Upload paths resize on the device first.
 - Copy is short and plain. No em dashes. Buttons say what they do ("Register for rush", "Save event").
 - Destructive admin actions use tap twice to confirm, not browser dialogs.
 - Every async section has a skeleton fallback inside `Suspense`.

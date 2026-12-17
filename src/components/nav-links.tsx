@@ -8,23 +8,25 @@ import { cx, focusRing } from "@/components/ui";
 const ITEMS = [
   { href: "/home", label: "Home", icon: House, admin: false },
   { href: "/rushees", label: "Rushees", icon: Users, admin: false },
+  { href: "/door", label: "Door", icon: DoorOpen, admin: false, door: true },
   { href: "/admin/check-in", label: "Check-in", icon: DoorOpen, admin: true },
   { href: "/admin/cycle", label: "Cycle", icon: CalendarDays, admin: true },
   { href: "/admin/members", label: "Members", icon: ShieldCheck, admin: true },
   { href: "/admin/test-cycles", label: "Testing", icon: FlaskConical, admin: true },
 ];
 
-function useItems(isAdmin: boolean) {
+function useItems(isAdmin: boolean, door: boolean) {
   const path = usePathname();
-  return ITEMS.filter((i) => isAdmin || !i.admin).map((i) => ({
+  // Door actives get the Door tab. Admins have Check-in instead.
+  return ITEMS.filter((i) => (i.door ? door && !isAdmin : isAdmin || !i.admin)).map((i) => ({
     ...i,
     active: path === i.href || path.startsWith(`${i.href}/`),
   }));
 }
 
 // Desktop: inline tabs in the top bar.
-export function TopNav({ isAdmin }: { isAdmin: boolean }) {
-  const items = useItems(isAdmin);
+export function TopNav({ isAdmin, door }: { isAdmin: boolean; door: boolean }) {
+  const items = useItems(isAdmin, door);
   return (
     <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
       {items.map((i) => (
@@ -46,8 +48,8 @@ export function TopNav({ isAdmin }: { isAdmin: boolean }) {
 }
 
 // Phones: a fixed tab bar within thumb reach.
-export function BottomNav({ isAdmin }: { isAdmin: boolean }) {
-  const items = useItems(isAdmin);
+export function BottomNav({ isAdmin, door }: { isAdmin: boolean; door: boolean }) {
+  const items = useItems(isAdmin, door);
   return (
     <nav
       aria-label="Main"

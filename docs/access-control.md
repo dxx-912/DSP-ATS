@@ -30,6 +30,7 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | rushee_pipeline | none | read, active cycle | all |
 | rushee_releases | own row: read | read, active cycle | all; insert and update only through the release function |
 | check_ins | insert own through the check-in function with a valid code, plus a selfie in Rounds 1 to 3; read own | read, active cycle; door actives check in by name through a function | all |
+| door_actives | none | own row only, active cycle | read; add and remove through `set_door_active` |
 | votes | none | insert, update and delete own while the event is open; read own | no direct read of individual rows |
 | vote tallies (function) | none | totals for closed events | totals for closed events; participation count for open events |
 | comments | none | read all, active cycle; insert own; update and delete own | all, including delete |
@@ -96,5 +97,8 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 ## Check-in
 
 - `check_in(code)` works only for a rushee, while an admin has check-in open for that event, in the rushee's own cycle, and only for a round they have been released into. It checks `rushee_releases`, not the pipeline, so a refusal never reveals an unreleased cut. Rounds 1 to 3 also need a selfie.
+- The selfie must be a stored file in that rushee's own folder, named for that round. Only the server can put it there. A trigger on `check_ins` also refuses a self check-in without one, whoever writes it.
+- Bid Interviews have no check-in. It cannot be opened, and the table refuses a row.
+- Manual check-in (`door_search`, `manual_check_in`) is for admins and the actives in `door_actives` for this cycle, only for the event that is open. Every reason someone cannot check in gives the same message: "Not on the list for this event".
 - `events.checkin_code` is not granted to anyone. Admins read it through `get_check_in_code`, only while check-in is open.
-- Opening, closing and changing the code are admin only and written to audit_log. One event per cycle can be open at a time.
+- Opening, closing, changing the code and picking door actives are admin only and written to audit_log. One event per cycle can be open at a time.

@@ -4,6 +4,7 @@ import { useActionState, useRef, useState, useTransition } from "react";
 import { Camera, ImagePlus } from "lucide-react";
 import { Avatar, Button, ErrorText, Input, Select, SuccessText, cx, focusRing } from "@/components/ui";
 import type { ProfileFormState } from "@/lib/data/rushee-profile";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { YEARS } from "@/lib/status";
 
 const MAJORS = [
@@ -11,22 +12,6 @@ const MAJORS = [
   "Mathematics of Computation", "Psychology", "Political Science", "Communication", "Mechanical Engineering",
   "Applied Mathematics", "Data Theory", "Psychobiology", "Sociology", "Undeclared",
 ];
-
-// Shrinks a phone photo to at most 1000px JPEG before upload. Event wifi is slow.
-async function shrink(file: File): Promise<File> {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
-    return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
-  } catch {
-    return file;
-  }
-}
 
 export type ProfileDefaults = {
   fullName?: string | null;
@@ -68,7 +53,7 @@ export function RusheeProfileForm({
     if (!f) return;
     setPhotoError(undefined);
     setPreparing(true);
-    const small = await shrink(f);
+    const small = await shrinkPhoto(f);
     setPreparing(false);
     setPhoto(small);
     setPreview(URL.createObjectURL(small));

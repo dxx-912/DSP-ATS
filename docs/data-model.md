@@ -44,6 +44,10 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 **check_ins**
 - event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path (the selfie, required for self check-in in Rounds 1 to 3, null for manual check-in and Round 4)
 - Unique on (event_id, rushee_id)
+- A trigger refuses a self check-in without a selfie in Rounds 1 to 3, and any check-in for Bid Interviews
+
+**door_actives**: actives an admin picked to check people in by name
+- cycle_id, member_id, added_by
 
 ## Voting
 
@@ -136,4 +140,4 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 - photos: registration photos and check-in selfies, each with a small copy for lists
 - resumes
 - transcripts
-- Path convention: {cycle_id}/{rushee_id}/{file}
+- Path convention: {cycle_id}/{rushee_id}/{file}. Photos are `registration-*.jpg` and `checkin-{round}-*.jpg`, and the small copy ends in `-sm.webp`

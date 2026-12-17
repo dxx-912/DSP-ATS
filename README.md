@@ -29,8 +29,8 @@ and is removed from production builds (`pnpm check:bundle` fails if it ships).
 Winter 2027 is active and mid rush. Dates are relative to when you seed:
 Meet the Chapter was two days ago (voting closed), Social Night is tonight (check-in and voting
 open), Professional Night, Aftermath and Bid Interviews are upcoming. 200 rushees (190 with
-photos), 172 and 96 check-ins, votes from 49 and 31 members. Winter 2026 is a closed past cycle.
-Photos come from randomuser.me on first seed and are cached in `.seed-cache/`.
+photos), 172 and 96 check-ins with selfies, votes from 49 and 31 members. Winter 2026 is a closed past cycle.
+Photos come from randomuser.me on first seed and are cached in `.seed-cache/`. `seed.active001` and `seed.active002` work the door, so they have the Door tab.
 
 The RLS tests share the local database and add `test.*` users and rushees. Run `pnpm db:reset`
 for a clean demo.
@@ -38,6 +38,7 @@ for a clean demo.
 | Command | What it does |
 |---|---|
 | `pnpm test` | RLS and access tests. Local stack only, refuses any other host. |
+| `pnpm test:phone` | Builds the app, then checks the event screens in Chrome at phone size. Local stack only, needs Google Chrome. Uses port 3110. |
 | `pnpm db:types` | Regenerate `src/lib/database.types.ts` after a migration |
 | `pnpm typecheck`, `pnpm lint` | |
 | `pnpm build && pnpm check:bundle` | Build, then fail if any secret is in the browser bundle |
@@ -50,7 +51,7 @@ for a clean demo.
 4. Add tests in `tests/rls/`. The suite fails if any public table has RLS off or no policies, and checks that pending members see nothing in every table.
 5. Never use `'use cache'` on anything that reads user data.
 6. `events.checkin_code` is not granted to anyone. Select events with `EVENT_COLUMNS`, never `*`.
-7. Storage reads go through `signPhotos()` (10 minute signed URLs, created as the viewer so storage RLS applies).
+7. Buckets get no storage policies. Photos go through `src/lib/data/photos.ts`: the database checks the viewer, then the server makes a 10 minute link. Lists use `signSmallPhotos()`, never the full file.
 
 ## Hosted Supabase setup
 

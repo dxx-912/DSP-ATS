@@ -65,6 +65,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"door_actives": {
+                  Row: {
+                    "added_by": string | null,"created_at": string,"cycle_id": string,"member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by"?: string | null,"created_at"?: string,"cycle_id": string,"member_id": string
+                  }
+                  Update: {
+                    "added_by"?: string | null,"created_at"?: string,"cycle_id"?: string,"member_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "door_actives_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "door_actives_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "door_actives_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"events": {
                   Row: {
                     "checkin_code": string | null,"checkin_open": boolean,"created_at": string,"cycle_id": string,"ends_at": string | null,"id": string,"location": string | null,"name": string,"round_number": number,"starts_at": string | null,"updated_at": string,"vote_budget": number,"voting_enabled": boolean,"voting_state": Database["public"]['Enums']["voting_state"]
@@ -325,8 +357,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"can_run_door":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "check_in":
-{ Args: { "p_code": string }; Returns: string
+{ Args: { "p_code": string,"p_photo_path"?: string }; Returns: boolean
                            },
 "close_cycle":
 { Args: { "p_cycle_id": string }; Returns: {
@@ -391,6 +426,11 @@ isOneToOne: false
 "delete_test_cycle":
 { Args: { "p_cycle_id": string }; Returns: undefined
                            },
+"door_search":
+{ Args: { "p_event_id": string,"p_query": string }; Returns: {
+              "checked_in": boolean,"full_name": string,"photo_path": string,"preferred_name": string,"rushee_id": string,"year": string
+            }[]
+                           },
 "event_participation":
 { Args: { "p_event_id": string }; Returns: {
               "members": number,"voters": number
@@ -412,6 +452,9 @@ isOneToOne: false
                            },
 "log_test_cycle_event":
 { Args: { "p_action": string,"p_cycle_id": string,"p_details": Json }; Returns: undefined
+                           },
+"manual_check_in":
+{ Args: { "p_event_id": string,"p_rushee_id": string }; Returns: boolean
                            },
 "my_cycle_id":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -493,6 +536,9 @@ isOneToOne: false
                            },
 "set_check_in_open":
 { Args: { "p_event_id": string,"p_open": boolean }; Returns: undefined
+                           },
+"set_door_active":
+{ Args: { "p_member_id": string,"p_on": boolean }; Returns: undefined
                            },
 "set_member_role":
 { Args: { "p_member_id": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: {

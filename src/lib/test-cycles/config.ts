@@ -70,7 +70,7 @@ export const FIXED_PERSONAS: { key: string; kind: PersonaKind; label: string }[]
   { key: "rushee-no-show", kind: "rushee", label: "Registered, never checks in." },
   { key: "rushee-long-name", kind: "rushee", label: "Very long name, nickname and pronouns." },
   { key: "active-typical", kind: "active", label: "Approved active. Has not voted in the live round." },
-  { key: "active-voted", kind: "active", label: "Already used every vote in the live round." },
+  { key: "active-voted", kind: "active", label: "Works the door. Already used every vote in the live round." },
   { key: "active-new-initiate", kind: "active", label: "NIB. Has not voted in the live round." },
   { key: "pending", kind: "pending", label: "Asked for active access. Not approved." },
   { key: "new-user", kind: "new_user", label: "Signed in once. No role yet, can register." },
@@ -90,6 +90,9 @@ export function viewOf(mode: string, kind: PersonaKind | null): TestView | null 
   if (mode === "admin_focus") return "admin";
   return kind === "active" || kind === "rushee" ? kind : null;
 }
+
+// This persona is picked to work the door.
+export const DOOR_ACTIVE = "active-voted";
 
 export const FIXED_RUSHEES = FIXED_PERSONAS.filter((p) => p.kind === "rushee").length;
 export const FIXED_ACTIVES = FIXED_PERSONAS.filter((p) => p.kind === "active").length;
@@ -117,6 +120,8 @@ export type TestConfig = {
   // Simulated time, UTC. The app and the database use it as "now" for this cycle.
   // Missing on test cycles made before it existed: those run on real time.
   now?: string;
+  // False when the cycle was made without photos, in tests.
+  selfies?: boolean;
 };
 
 export function readConfig(raw: unknown): TestConfig {
@@ -128,5 +133,6 @@ export function readConfig(raw: unknown): TestConfig {
     stage: STAGES.includes(c.stage as Stage) ? (c.stage as Stage) : "registration",
     live_fill: typeof c.live_fill === "number" ? c.live_fill : 0.5,
     ...(typeof c.now === "string" ? { now: c.now } : {}),
+    ...(c.selfies === false ? { selfies: false } : {}),
   };
 }

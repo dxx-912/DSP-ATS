@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { signOut } from "@/app/login/actions";
@@ -32,20 +33,21 @@ function Brand() {
   );
 }
 
-// Members (actives and admins): top bar, plus a bottom tab bar on phones.
-export function MemberHeader({ isAdmin = false, size = "wide" }: { isAdmin?: boolean; size?: PageSize }) {
+// Members (actives and admins): top bar, plus a bottom tab bar on phones. The tabs read
+// the path, which is not known ahead of time on pages like /rushees/[id], so they stream in.
+export function MemberHeader({ isAdmin = false, door = false, size = "wide" }: { isAdmin?: boolean; door?: boolean; size?: PageSize }) {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
         <div className={cx("mx-auto flex h-14 items-center justify-between gap-4 px-4", pageWidth(size))}>
           <div className="flex items-center gap-6">
             <Brand />
-            <TopNav isAdmin={isAdmin} />
+            <Suspense><TopNav isAdmin={isAdmin} door={door} /></Suspense>
           </div>
           <SignOut />
         </div>
       </header>
-      <BottomNav isAdmin={isAdmin} />
+      <Suspense><BottomNav isAdmin={isAdmin} door={door} /></Suspense>
     </>
   );
 }

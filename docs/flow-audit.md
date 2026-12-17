@@ -14,6 +14,23 @@ First checked on December 16, 2026 against CLAUDE.md, at commit `1ca87e9`. Rows 
 | Event edits | Edits and deletions are logged with old and new values. Once voting has opened, the vote budget is fixed and the round cannot be deleted. | Tests for open and closed voting, plus a save on the Cycle screen that wrote one log row. |
 | Activation | Refused until Round 3 has a start time. An active cycle cannot lose it. | Tests, and the message seen on screen. |
 
+**Step 2, check-in, gallery and profile** (migration `20261216000004_selfie_and_door.sql`, tests in `tests/rls/check-in.test.ts`, `door.test.ts`, `gallery.test.ts` and the browser suite in `tests/phone`)
+
+| Item | Now | Proof |
+|---|---|---|
+| Code and selfie | Rounds 1 to 3 need both, in the function and in the table. The selfie must be their own, stored, and from that round. Round 4 takes the code only. Bid Interviews have no check-in. | Database tests for each round and each wrong selfie. Done in a browser at phone size. |
+| Manual check-in | Admins and the door actives they pick search by name. No selfie. | Database tests for every role, and five reasons that all give the same message. Done in a browser as a door active. |
+| Gallery | Only rushees in the current round, this event's selfie first, then the registration photo. Lists load a 256px copy. | In a 200 rushee test cycle at Round 3, it showed the 90 who made Cut 1: 40 with that night's selfie, 47 with their registration photo, 3 with no photo, and none from another round. Checked again in `pnpm test:phone`. |
+| Profile page | Photos, details, attendance, vote totals for closed rounds and pipeline status on one page. | Opened from the gallery in a browser. |
+| Cycle screen | Fits a 390px phone. The same page with the old layout was 548px. | Every member, admin and rushee screen is measured by `pnpm test:phone`, and Save and the registration switch are tapped. |
+
+Speed, on the production build with a throttled phone (1.6 Mbps down, 0.75 up, 150 ms delay, 4x slower processor), nothing else running, two runs each:
+
+- **Check-in:** 3.3 seconds from opening the portal to "You're checked in", with scripted typing and a 1.3 MB photo. Taking the photo is extra.
+- **Gallery:** 200 people. Names in 0.6 seconds, the first screen of photos in 1.1 seconds, and all 196 photos by 7 seconds after a full scroll. None failed. The small copies average 4 KB. The demo portraits are enlarged from 128px, so real photos will be somewhat bigger.
+
+Not tested: a real phone's camera. The automated browser picks a file instead.
+
 **Status:** Pass, Partial, Fail, Not built, Could not test. A Pass means a test covered it or it was done by hand and the result was seen.
 
 **How it was tested**
@@ -43,8 +60,8 @@ There were no failures. The suite has no browser tests and no tests for features
 | 1. Sign in | Pass | Gmail was refused on screen. A UCLA address got a code and reached the "I'm rushing" choice. `phase0.test.ts` "sign in is UCLA only". | See security rule 6 about proving the address. |
 | 2. Register | Pass | Registered on screen with every field. Refused without a photo. Edited the major before Round 3. With registration closed, a new user saw "Registration is not open". **Fixed:** after Round 3 starts, edits are refused through the function and directly. | |
 | 3. Portal | Pass | Saw profile, released status, next event and check-in card in Rounds 1 to 3. | Next steps for application and booking come with those features. |
-| 4. Check in, Rounds 1 to 3 | Fail | Checked in on screen in all three rounds with the code alone. Probes in Rounds 2 and 3 also worked, and the saved row had no photo. Wrong codes were refused. | The selfie, on screen and as a database rule. |
-| 5. Check in, Round 4 | Partial | In a rolled back database transaction, a rushee set to Round 4 by hand checked in with the code only. | In the app nobody can be released past Round 3. With Aftermath check-in open, an advanced rushee had no check-in card. |
+| 4. Check in, Rounds 1 to 3 | Pass | **Fixed.** Code and selfie on one screen, and the database refuses either alone. Done in a browser for Round 2, and in the database for Rounds 1, 2 and 3. | Try the camera on real phones. |
+| 5. Check in, Round 4 | Pass | **Fixed.** A rushee released into Round 4 checked in on screen with the code only. | In the app nobody can be released past Round 3 yet, so the test set that directly. |
 | 6. After a release | Partial | After the test cycle's Cut 1, an advanced rushee saw the next event with time and place. A cut rushee saw the kind message, with no check-in card or next event. | No release feature and no email. Mailpit held no "Application update" messages. The test cycle tool wrote these statuses itself. |
 | 7. Apply | Not built | `/apply` is a 404. The application tables do not exist. | All of it. |
 | 8. Book an interview | Not built | No slot or booking tables. | All of it. |
@@ -56,8 +73,8 @@ There were no failures. The suite has no browser tests and no tests for features
 | Step | Status | Evidence | What is missing |
 |---|---|---|---|
 | 1. Sign in and wait | Pass | A new active landed on the pending page from all 11 URLs tried. Probes returned only their own profile and member row. After an admin approved them on screen, they reached Home. | |
-| 2. Browse | Partial | 200 rushees listed with photo and name. Search found the right person. | Cut rushees stay in the list: it still showed all 200 in Round 3. Only the registration photo is ever shown. |
-| 3. Open a profile | Not built | Rows have no links. `/rushees/x` is a 404. | All of it. |
+| 2. Browse | Pass | **Fixed.** Shows only rushees in the current round, with that event's selfie first. | |
+| 3. Open a profile | Partial | **Built.** Photos, details, attendance, vote totals for closed rounds and pipeline status. | Comments, application, resume and interview scores come with those features. |
 | 4. Vote | Not built | No vote buttons and no voting function. A direct insert into `votes` was refused. Home shows "0 of 3" with no way to vote. | All of it. |
 | 5. See totals after close | Partial | Probe: totals returned for a closed round, nothing for the open one. `phase1.test.ts` "votes and tallies". | No screen shows totals. |
 | 6. Comment | Not built | No comments table. | All of it. |
@@ -72,8 +89,8 @@ There were no failures. The suite has no browser tests and no tests for features
 |---|---|---|---|
 | 1. Set up | Partial | Created a draft cycle (5 events, 6 messages), then edited an event and a status message, at desktop width. Tests cover one active cycle at a time. | Application questions, interview questions and rubric criteria. |
 | 2. Manage members | Pass | Approved at phone width. Flagged as new initiate, promoted, demoted and revoked at desktop width. The revoked member's open session lost access. `phase0.test.ts` "cannot remove the last admin". | |
-| 3. Open and close registration | Partial | Worked at desktop width, and a new user was then refused. | The Cycle screen is 545px wide on a 390px phone, so it scrolls sideways. Automated taps on Save kept hitting the element beside it. Try this on a real phone. |
-| 4. Run the door | Partial | Opened check-in, saw the code and count, changed the code, switched events. | Manual check-in by name, and letting an admin pick a door active. |
+| 3. Open and close registration | Pass | Worked at desktop width, and a new user was then refused. **Fixed:** the Cycle screen fits a phone, and the switch and Save work by tapping. | |
+| 4. Run the door | Pass | Opened check-in, saw the code and count, changed the code, switched events. **Fixed:** manual check-in by name, and an admin can pick door actives. | |
 | 5. Run voting | Partial | While voting was open, Home showed "36 / 79 voted" and no tallies. | No way to open or close a round. Only the seed and the test cycle tool can. |
 | 6. Make the cut | Not built | No cut screen or function. | All of it. |
 | 7. Release | Not built | No release screen, function or email code. | All of it. |
@@ -124,8 +141,8 @@ No way was found for a rushee to see votes, scores, other rushees, internal stat
 |---|---|---|
 | Accounts | Pass | Gmail refused. A pending active saw no rushee data on screen or by probe. |
 | Registration | Pass | Registered on screen. All other pages sent the rushee back to their portal. |
-| Check-in | Fail | The database accepts a code without a selfie. A rushee not released into the round was refused. With no selfie step, check-in took 2.4 seconds on a throttled connection with scripted typing. |
-| Gallery and profile | Partial | With 275 rushees on a throttled connection, the list showed in 0.6 seconds and all 197 photos loaded within about 8 seconds of opening, none failed. The seed photos are only 128px and 5.5 KB. Real uploads can be 1000px, and the list loads that full file for a 48px picture, so real photos will be slower. There is no profile page. |
+| Check-in | Pass | **Fixed.** Code and selfie are both required. A rushee not released into the round was refused. 3.3 seconds on a throttled phone, plus taking the photo. |
+| Gallery and profile | Pass | **Fixed.** 200 people load smoothly from small copies. The profile holds everything that exists so far. |
 | Voting | Not built | |
 | Cuts and release | Not built | The portal did not change when a cut was set by SQL, but there is no cut, release or email to test. |
 | Comments | Not built | |
@@ -139,8 +156,8 @@ No way was found for a rushee to see votes, scores, other rushees, internal stat
 
 | Decision | Status | What was found |
 |---|---|---|
-| Rounds 1 to 3 need code and selfie, in the database | Fail | `check_in(code)` takes no photo. |
-| Gallery shows that event's selfie first | Not built | In Round 2, the "At Social Night" filter still showed the registration photo. |
+| Rounds 1 to 3 need code and selfie, in the database | Pass | **Fixed.** Refused by the function and by the table. |
+| Gallery shows that event's selfie first | Pass | **Fixed.** |
 | Application opens on the Cut 2 release | Not built | No Cut 2, release or application. |
 | 3 to 5 interviewers per slot, interview goes ahead under 3 | Not built | No slots. Every cycle's saved settings still say `interviewers_per_slot: 2`. |
 | Calls only for rushees who interviewed | Not built | No calls. |

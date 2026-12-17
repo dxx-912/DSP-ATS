@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:phone": "vitest run --config vitest.phone.config.mts",
     "test:rls": "vitest run tests/rls",
     "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts",
     "db:reset": "supabase db reset && tsx scripts/seed.ts",
@@ -25,6 +26,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
+    "sharp": "0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -37,6 +39,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "pg": "^8.23.1",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

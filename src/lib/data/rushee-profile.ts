@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { removePhoto, uploadPhoto } from "@/lib/data/photos";
+import { removePhoto, savePhoto } from "@/lib/data/photos";
 import { YEARS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -47,8 +47,6 @@ export const toRpcArgs = (p: z.infer<typeof schema>) => ({
   p_major: p.major,
 });
 
-const TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-
 export function photoFrom(formData: FormData): File | null {
   const f = formData.get("photo");
   return f instanceof File && f.size > 0 ? f : null;
@@ -63,11 +61,9 @@ export async function saveRegistrationPhoto(
   rusheeId: string,
   file: File,
 ): Promise<string | null> {
-  const ext = TYPES[file.type];
-  if (!ext) return "Use a JPG, PNG or WebP photo";
-  if (file.size > 5 * 1024 * 1024) return "Photo must be under 5 MB";
-  const path = `${cycleId}/${rusheeId}/registration-${randomUUID().slice(0, 8)}.${ext}`;
-  if (!(await uploadPhoto(path, file))) return "Photo upload failed. Try again.";
+  const path = `${cycleId}/${rusheeId}/registration-${randomUUID().slice(0, 8)}.jpg`;
+  const problem = await savePhoto(path, file);
+  if (problem) return problem;
   const { error: setError } = await supabase.rpc("set_my_registration_photo", { p_path: path });
   if (setError) {
     await removePhoto(path);

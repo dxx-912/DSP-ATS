@@ -7,10 +7,11 @@ Rush is January 11 to 15, 2027. CLAUDE.md sets the order and wins over this file
 - **Foundation:** Next.js app, UCLA only sign in, profiles and members, approval, admin bootstrap, RLS helpers and tests, audit_log, seed.
 - **Cycles and registration:** cycle setup, registration with a photo, the rushees, pipeline and releases split, rushee portal.
 - **Test cycles:** fake cycles up to Round 3, with view switching.
+- **Check-in, gallery and profile:** step 1 below.
 
 ## Must ship before rush, in this order
 
-### 1. Check-in, gallery and profile
+### 1. Check-in, gallery and profile (done December 16, 2026)
 - Event code plus selfie in Rounds 1 to 3, code only in Round 4, no check-in for Bid Interviews
 - Manual check-in by name, for admins and the door actives an admin picks
 - Live check-in count for admins

@@ -3,6 +3,7 @@ import { Faker, base, en } from "@faker-js/faker";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Enums, TablesInsert } from "@/lib/database.types";
 import {
+  DOOR_ACTIVE,
   FIXED_ACTIVES,
   FIXED_PERSONAS,
   FIXED_RUSHEES,
@@ -16,6 +17,7 @@ import {
   type Stage,
   type TestConfig,
 } from "./config";
+import { fakeSelfie, photoFiles, putPhoto, smallPath } from "@/lib/photo-files";
 import { fromLocalInput } from "@/lib/time";
 import { EBOARD_ACTIVES, ROSTER, type RosterActive } from "./roster";
 
@@ -313,13 +315,17 @@ export async function populate(
     if (!buf) return;
     const rusheeId = rusheeOf.get(userOf.get(p.email)!)!;
     const objectPath = `${cycleId}/${rusheeId}/registration-test.jpg`;
-    const { error } = await db.storage.from("photos").upload(objectPath, buf, { contentType: "image/jpeg", upsert: true });
-    if (error) return;
+    if (await putPhoto(db.storage, objectPath, await photoFiles(buf))) return;
     must(await db.from("rushees").update({ registration_photo_path: objectPath }).eq("id", rusheeId), "photo path");
     photos++;
   });
 
-  await saveConfig(db, cycleId, { rushees: input.rushees, actives: input.actives, seed: input.seed, stage: "registration", live_fill: 0.5, now: stageNow("registration") });
+  // 7. One active works the door.
+  const doorUser = userOf.get(people.find((p) => p.key === DOOR_ACTIVE)!.email)!;
+  const doorMember = must(await db.from("members").select("id").eq("user_id", doorUser).single(), "door active");
+  must(await db.from("door_actives").insert({ cycle_id: cycleId, member_id: doorMember.id }), "door");
+
+  await saveConfig(db, cycleId, { rushees: input.rushees, actives: input.actives, seed: input.seed, stage: "registration", live_fill: 0.5, now: stageNow("registration"), selfies: withPhotos });
   await setStage(db, cycleId, input.stage);
 
   return { personas: people.length, rushees: rusheePeople.length, actives: input.actives, photos };
@@ -473,10 +479,22 @@ async function fillRound(db: Db, w: World, round: number, fill: number, live: bo
         event_id: event.id,
         rushee_id: r.id,
         method: manual ? ("manual" as const) : ("self" as const),
+        photo_path: manual || round > 3 ? null : `${w.cycleId}/${r.id}/checkin-${round}-test.jpg`,
         checked_in_by: manual ? doors[Math.floor(unit(w.config.seed, "door", round, r.sort) * doors.length)].memberId : null,
         created_at: new Date(at).toISOString(),
       };
     });
+  // Selfies for people who were not checked in yet. If one cannot be made, the gallery
+  // falls back to the registration photo.
+  if (w.config.selfies !== false) {
+    const had = new Set(must(await db.from("check_ins").select("rushee_id").eq("event_id", event.id), "checked in").map((c) => c.rushee_id));
+    const sortOf = new Map(w.rushees.map((r) => [r.id, r.sort]));
+    await inBatches(checkIns.filter((c) => c.photo_path && !had.has(c.rushee_id)), 10, async (c) => {
+      const sort = sortOf.get(c.rushee_id)!;
+      const buf = await portrait(sort % 2 === 0 ? "female" : "male", sort);
+      if (buf) await putPhoto(db.storage, c.photo_path!, await fakeSelfie(buf, round));
+    });
+  }
   for (const part of chunk(checkIns, 500)) {
     must(await db.from("check_ins").upsert(part, { onConflict: "event_id,rushee_id", ignoreDuplicates: true }), "check-ins");
   }
@@ -658,8 +676,16 @@ export async function removeTestPhotos(db: Db, cycleId: string) {
   for (const r of must(await db.from("rushees").select("registration_photo_path").eq("cycle_id", cycleId), "photo paths")) {
     if (r.registration_photo_path) paths.add(r.registration_photo_path);
   }
+  for (let from = 0; ; from += 1000) {
+    const page = must(
+      await db.from("check_ins").select("photo_path, events!inner(cycle_id)").eq("events.cycle_id", cycleId).not("photo_path", "is", null).order("id").range(from, from + 999),
+      "selfie paths",
+    );
+    for (const c of page) paths.add(c.photo_path!);
+    if (page.length < 1000) break;
+  }
   const prefix = `${cycleId}/`;
   const mine = [...paths].filter((p) => p.startsWith(prefix));
-  for (const part of chunk(mine, 100)) await db.storage.from("photos").remove(part);
+  for (const part of chunk(mine.flatMap((p) => [p, smallPath(p)]), 100)) await db.storage.from("photos").remove(part);
   return mine.length;
 }

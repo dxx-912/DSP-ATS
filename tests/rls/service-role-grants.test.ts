@@ -1,18 +1,24 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { inRollback } from "../helpers";
 
-const migration = readFileSync(
-  path.resolve(import.meta.dirname, "../../supabase/migrations/20261216000001_service_role_grants.sql"),
-  "utf8",
-);
+const dir = path.resolve(import.meta.dirname, "../../supabase/migrations");
+const FIRST = "20261216000001_service_role_grants.sql";
+// That migration, then the table grants each later migration makes for its own tables.
+const migration = [
+  readFileSync(path.join(dir, FIRST), "utf8"),
+  ...readdirSync(dir)
+    .filter((f) => f.endsWith(".sql") && f > FIRST)
+    .sort()
+    .flatMap((f) => readFileSync(path.join(dir, f), "utf8").match(/^grant [^;]* on table [^;]* to service_role;/gm) ?? []),
+].join("\n");
 
 type Row = { name: string; s: boolean; i: boolean; u: boolean; d: boolean };
 
 // The local stack grants everything by default, which hides missing grants. Strip them
-// first, as on a hosted project, then check the migration alone is enough.
-test("the service role gets table access from the migration, not from defaults", async () => {
+// first, as on a hosted project, then check the migrations alone are enough.
+test("the service role gets table access from the migrations, not from defaults", async () => {
   const { before, after, clientChanges } = await inRollback(async (db) => {
     const read = async () =>
       (

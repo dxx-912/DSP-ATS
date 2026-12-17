@@ -3,9 +3,9 @@ import Link from "next/link";
 import { CalendarPlus, ChevronRight, Clock, MapPin, Settings2 } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { Avatar, Badge, ButtonLink, Card, EmptyState, List, Loading, Meter, Page, Section, Stat, cx, focusRing } from "@/components/ui";
-import { displayName, isAdmin, requireMember } from "@/lib/auth/viewer";
+import { displayName, isAdmin, isDoorActive, requireMember } from "@/lib/auth/viewer";
 import { currentOrNextEvent, getActiveCycle, isLive, type CycleEvent } from "@/lib/data/cycle";
-import { signPhotos } from "@/lib/data/photos";
+import { signSmallPhotos } from "@/lib/data/photos";
 import { VOTING } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { daysAgo, formatDay, formatEventWhen } from "@/lib/time";
@@ -22,12 +22,12 @@ async function Home() {
   const viewer = await requireMember();
   const admin = isAdmin(viewer);
   const supabase = await createClient();
-  const active = await getActiveCycle(supabase);
+  const [active, door] = await Promise.all([getActiveCycle(supabase), admin ? false : isDoorActive()]);
 
   if (!active) {
     return (
       <>
-        <MemberHeader isAdmin={admin} />
+        <MemberHeader isAdmin={admin} door={door} />
         <Page size="wide" eyebrow={`Hi, ${displayName(viewer.profile)}`} title="No active cycle">
           <EmptyState
             icon={<CalendarPlus className="size-5" aria-hidden />}
@@ -71,12 +71,12 @@ async function Home() {
   ]);
 
   const recentRows = recent.data ?? [];
-  const photos = await signPhotos(supabase, recentRows.map((r) => r.registration_photo_path));
+  const photos = await signSmallPhotos(supabase, recentRows.map((r) => r.registration_photo_path));
   const featuredCheckIns = featured ? checkInCounts.get(featured.id) ?? 0 : 0;
 
   return (
     <>
-      <MemberHeader isAdmin={admin} />
+      <MemberHeader isAdmin={admin} door={door} />
       <Page
         size="wide"
         eyebrow={`Hi, ${displayName(viewer.profile)}`}
@@ -150,8 +150,10 @@ async function Home() {
                 const name = r.profiles?.preferred_name || r.profiles?.full_name || "Rushee";
                 return (
                   <li key={r.id} className="w-16 shrink-0 text-center">
-                    <Avatar src={r.registration_photo_path ? photos.get(r.registration_photo_path) : null} name={r.profiles?.full_name ?? name} size="lg" />
-                    <p className="mt-1.5 truncate text-xs font-medium">{name.split(" ")[0]}</p>
+                    <Link href={`/rushees/${r.id}`} className={cx("block rounded-xl", focusRing)}>
+                      <Avatar src={r.registration_photo_path ? photos.get(r.registration_photo_path) : null} name={r.profiles?.full_name ?? name} size="lg" />
+                      <span className="mt-1.5 block truncate text-xs font-medium">{name.split(" ")[0]}</span>
+                    </Link>
                   </li>
                 );
               })}

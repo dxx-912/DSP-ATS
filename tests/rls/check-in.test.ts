@@ -35,17 +35,87 @@ async function refused(db: pg.Client, sql: string, params: unknown[], message: R
   await expect(db.query(sql, params)).rejects.toThrow(message);
   await db.query("rollback to savepoint s");
 }
-const CHECK_IN = "select public.check_in($1)";
+const CHECK_IN = "select public.check_in($1, $2) as is_new";
+const selfiePath = (round: number, id = rushee.rushee.id) => `${cycleId}/${id}/checkin-${round}-${randomUUID().slice(0, 8)}.jpg`;
+// A stored selfie, the way the server leaves one before it calls check_in.
+async function upload(db: pg.Client, path: string) {
+  await db.query("insert into storage.objects (bucket_id, name) values ('photos', $1)", [path]);
+  return path;
+}
+const release = (db: pg.Client, round: number, status = "invited_next_round") =>
+  db.query("update public.rushee_releases set released_round = $2, released_status = $3 where rushee_id = $1", [rushee.rushee.id, round, status]);
 
 describe("rushee check-in", () => {
   it("works with the open event's code, in any case, and twice is harmless", async () => {
     await inRollback(async (db) => {
       const eventId = await openRound(db, 1);
+      const selfie = await upload(db, selfiePath(1));
       await actAs(db, rushee.id);
-      await db.query(CHECK_IN, [" test42 "]);
-      await db.query(CHECK_IN, ["TEST42"]);
-      const { rows } = await db.query("select event_id, method, checked_in_by from public.check_ins where rushee_id = $1", [rushee.rushee.id]);
-      expect(rows).toEqual([{ event_id: eventId, method: "self", checked_in_by: null }]);
+      expect((await db.query(CHECK_IN, [" test42 ", selfie])).rows).toEqual([{ is_new: true }]);
+      expect((await db.query(CHECK_IN, ["TEST42", null])).rows).toEqual([{ is_new: false }]);
+      const { rows } = await db.query("select event_id, method, checked_in_by, photo_path from public.check_ins where rushee_id = $1", [rushee.rushee.id]);
+      expect(rows).toEqual([{ event_id: eventId, method: "self", checked_in_by: null, photo_path: selfie }]);
+    });
+  });
+
+  it("Rounds 1 to 3 refuse the code without a selfie, and a selfie without the code", async () => {
+    for (const round of [1, 2, 3]) {
+      await inRollback(async (db) => {
+        await release(db, 3);
+        await openRound(db, round);
+        const selfie = await upload(db, selfiePath(round));
+        await actAs(db, rushee.id);
+        await refused(db, CHECK_IN, ["TEST42", null], /selfie required/i);
+        await refused(db, "select public.check_in('TEST42')", [], /selfie required/i);
+        await refused(db, CHECK_IN, ["WRONG2", selfie], /wrong or expired/i);
+        await refused(db, CHECK_IN, [null, selfie], /wrong or expired/i);
+        expect((await db.query("select 1 from public.check_ins where rushee_id = $1", [rushee.rushee.id])).rowCount).toBe(0);
+        await db.query(CHECK_IN, ["TEST42", selfie]);
+        expect((await db.query("select 1 from public.check_ins where rushee_id = $1", [rushee.rushee.id])).rowCount).toBe(1);
+      });
+    }
+  });
+
+  it("the selfie must be a stored file, their own, and from this round", async () => {
+    await inRollback(async (db) => {
+      const other = await createRushee();
+      await openRound(db, 2);
+      const registration = await upload(db, `${cycleId}/${rushee.rushee.id}/registration-a1.jpg`);
+      const wrong = [
+        selfiePath(2), // never uploaded
+        await upload(db, selfiePath(1)), // last night's
+        await upload(db, selfiePath(2, other.rushee.id)), // someone else's
+        registration,
+        "",
+        "x",
+      ];
+      await actAs(db, rushee.id);
+      for (const path of wrong) await refused(db, CHECK_IN, ["TEST42", path], /selfie required/i);
+    });
+  });
+
+  it("the table itself refuses a self check-in without a selfie, even for the server", async () => {
+    const { data: events } = await serviceClient().from("events").select("id, round_number").eq("cycle_id", cycleId).order("round_number");
+    for (const e of events!) {
+      const { error } = await serviceClient().from("check_ins").insert({ event_id: e.id, rushee_id: rushee.rushee.id, method: "self" });
+      if (e.round_number <= 3) expect(error?.message, e.round_number + "").toMatch(/selfie required/i);
+      if (e.round_number === 5) expect(error?.message).toMatch(/no check-in/i);
+      if (e.round_number === 4) {
+        expect(error).toBeNull();
+        await serviceClient().from("check_ins").delete().eq("event_id", e.id).eq("rushee_id", rushee.rushee.id);
+      }
+    }
+  });
+
+  it("Round 4 takes the code only, and keeps no photo", async () => {
+    await inRollback(async (db) => {
+      await release(db, 4);
+      await openRound(db, 4);
+      await actAs(db, rushee.id);
+      await refused(db, CHECK_IN, ["WRONG2", null], /wrong or expired/i);
+      await db.query(CHECK_IN, ["TEST42", null]);
+      const { rows } = await db.query("select method, photo_path from public.check_ins where rushee_id = $1", [rushee.rushee.id]);
+      expect(rows).toEqual([{ method: "self", photo_path: null }]);
     });
   });
 
@@ -54,12 +124,12 @@ describe("rushee check-in", () => {
       const eventId = await openRound(db, 1);
       await db.query("savepoint open");
       await actAs(db, rushee.id);
-      await refused(db, CHECK_IN, ["WRONG2"], /wrong or expired/i);
-      await refused(db, CHECK_IN, [null], /wrong or expired/i);
+      await refused(db, CHECK_IN, ["WRONG2", null], /wrong or expired/i);
+      await refused(db, CHECK_IN, [null, null], /wrong or expired/i);
       await db.query("rollback to savepoint open");
       await db.query("update public.events set checkin_open = false where id = $1", [eventId]);
       await actAs(db, rushee.id);
-      await refused(db, CHECK_IN, ["TEST42"], /wrong or expired/i);
+      await refused(db, CHECK_IN, ["TEST42", null], /wrong or expired/i);
     });
   });
 
@@ -71,7 +141,7 @@ describe("rushee check-in", () => {
       for (const status of ["active", "cut"]) {
         await db.query("update public.rushee_pipeline set internal_status = $2, current_round = 3 where rushee_id = $1", [rushee.rushee.id, status]);
         await actAs(db, rushee.id);
-        messages.push(await db.query(CHECK_IN, ["TEST42"]).then(() => "ok", (e: Error) => e.message));
+        messages.push(await db.query(CHECK_IN, ["TEST42", null]).then(() => "ok", (e: Error) => e.message));
         await db.query("rollback to savepoint before");
       }
       expect(messages[0]).toMatch(/not on the list/i);
@@ -84,12 +154,13 @@ describe("rushee check-in", () => {
       await openRound(db, 3);
       await db.query("update public.rushee_releases set released_round = 3, released_status = 'invited_next_round' where rushee_id = $1", [rushee.rushee.id]);
       await db.query("savepoint before");
+      const selfie = await upload(db, selfiePath(3));
       await actAs(db, rushee.id);
-      await db.query(CHECK_IN, ["TEST42"]);
+      await db.query(CHECK_IN, ["TEST42", selfie]);
       await db.query("rollback to savepoint before");
       await db.query("update public.rushee_releases set released_status = 'not_moving_forward' where rushee_id = $1", [rushee.rushee.id]);
       await actAs(db, rushee.id);
-      await refused(db, CHECK_IN, ["TEST42"], /not on the list/i);
+      await refused(db, CHECK_IN, ["TEST42", null], /not on the list/i);
     });
   });
 
@@ -99,7 +170,7 @@ describe("rushee check-in", () => {
       await db.query("savepoint before");
       for (const id of [stranger.id, active.id, admin.id]) {
         await actAs(db, id);
-        await refused(db, CHECK_IN, ["TEST42"], /register first/i);
+        await refused(db, CHECK_IN, ["TEST42", null], /register first/i);
         await db.query("rollback to savepoint before");
       }
     });
@@ -111,12 +182,20 @@ describe("rushee check-in", () => {
       const { rows } = await db.query("insert into public.cycles (name, status, is_test) values ($1, 'active', true) returning id", [`Other ${randomUUID().slice(0, 6)}`]);
       await db.query("insert into public.events (cycle_id, round_number, name, checkin_open, checkin_code) values ($1, 1, 'Other', true, 'OTHER2')", [rows[0].id]);
       await actAs(db, rushee.id);
-      await refused(db, CHECK_IN, ["OTHER2"], /wrong or expired/i);
+      await refused(db, CHECK_IN, ["OTHER2", null], /wrong or expired/i);
     });
   });
 });
 
 describe("admin check-in controls", () => {
+  it("check-in cannot be opened for Bid Interviews", async () => {
+    await inRollback(async (db) => {
+      const { rows } = await db.query("select id from public.events where cycle_id = $1 and round_number = 5", [cycleId]);
+      await actAs(db, admin.id);
+      await refused(db, "select public.set_check_in_open($1, true)", [rows[0].id], /no check-in/i);
+    });
+  });
+
   it("rushees, actives and strangers cannot open check-in, change the code or read it", async () => {
     const { data: event } = await serviceClient().from("events").select("id").eq("cycle_id", cycleId).eq("round_number", 1).single();
     for (const u of [rushee, active, stranger]) {

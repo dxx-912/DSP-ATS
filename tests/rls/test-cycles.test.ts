@@ -3,7 +3,7 @@
 // the rules (vote budgets, Cut 1, determinism) it simulates.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LIMITS } from "@/lib/test-cycles/config";
+import { DOOR_ACTIVE, LIMITS } from "@/lib/test-cycles/config";
 import { populate, setStage, simulateLive } from "@/lib/test-cycles/engine";
 import { toLocalInput } from "@/lib/time";
 import { ROSTER } from "@/lib/test-cycles/roster";
@@ -341,6 +341,13 @@ describe("engine", () => {
       const { rows } = await db.query("select private.rushee_edit_open($1) as open", [id]);
       expect(rows[0].open).toBe(false);
     });
+
+    // Self check-ins carry a selfie, manual ones do not, and one active works the door.
+    const { data: checkIns } = await svc.from("check_ins").select("method, photo_path").in("event_id", events!.map((e) => e.id));
+    expect(checkIns!.length).toBeGreaterThan(0);
+    for (const c of checkIns!) expect(Boolean(c.photo_path)).toBe(c.method === "self");
+    const door = await memberOf(await personaByKey(id, DOOR_ACTIVE));
+    expect((await svc.from("door_actives").select("member_id").eq("cycle_id", id)).data).toEqual([{ member_id: door }]);
 
     // Vote budget per voter per event.
     for (const e of events!.filter((x) => x.round_number <= 3)) {

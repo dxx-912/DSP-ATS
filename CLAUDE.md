@@ -24,6 +24,7 @@ Next.js (App Router, TypeScript) on Vercel. Supabase for Postgres, Auth, Storage
 - `pnpm db:reset`: reapply migrations and seed the demo cycle
 - `pnpm db:types`: regenerate types after a migration
 - `pnpm test`, `pnpm typecheck`, `pnpm lint`
+- `pnpm test:phone`: browser checks at phone size, on local Supabase
 - `pnpm build && pnpm check:bundle`: build, then fail if a secret is in the browser bundle
 
 ## The five rounds
@@ -118,11 +119,11 @@ A past rush leaked a spreadsheet to rushees. Treat every item as a release block
 
 As of Dec 16, 2026. Check the code and `git status` before trusting this list.
 
-**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, a basic roster, test cycles up to Round 3, and check-in by code with its admin screen. Check-in has no selfie and no manual check-in yet. The votes table and the totals after close exist, but not the voting screens. `docs/flow-audit.md` has the detail, step by step.
+**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Round 3, check-in by code and selfie, manual check-in by admins and door actives, the gallery of the current round, and the rushee profile page. The votes table and the totals after close exist, but not the voting screens. `docs/flow-audit.md` has the detail, step by step.
 
 Must ship before rush, in this order:
 
-1. Check-in (add the selfie and manual check-in), gallery and profile
+1. Check-in, gallery and profile (done)
 2. Voting, cuts, release and the "Application update" email
 3. Application and file uploads
 4. Interview evaluation

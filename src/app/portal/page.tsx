@@ -103,7 +103,7 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
               <p className="font-semibold">You&apos;re checked in to {checkInEvent.name}</p>
             </Card>
           ) : (
-            <CheckInCard eventName={checkInEvent.name} />
+            <CheckInCard eventName={checkInEvent.name} needsSelfie={checkInEvent.round_number <= 3} />
           ))}
 
         <Card className="p-5 shadow-pop">

@@ -7,7 +7,8 @@
 //   Winter 2026 (closed) and Winter 2027 (active, registration open)
 //   Winter 2027 is mid rush: Meet the Chapter was two days ago (voting closed),
 //   Social Night is tonight (check-in and voting open), the rest is upcoming.
-//   200 rushees with photos (10 without), check-ins for both nights, votes.
+//   200 rushees with photos (10 without), check-ins with selfies for both nights, votes.
+//   seed.active001 and seed.active002 work the door.
 //
 // Every seeded email starts with "seed." so it is easy to spot. Sign in as any of
 // them with the dev role switcher (pnpm dev:local), or with a code from Mailpit.
@@ -17,6 +18,7 @@ import path from "node:path";
 import { faker } from "@faker-js/faker";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/database.types";
+import { fakeSelfie, photoFiles, putPhoto } from "../src/lib/photo-files";
 
 type Tables = Database["public"]["Tables"];
 
@@ -148,6 +150,7 @@ async function seedMembers() {
   return {
     approved: members.filter((m) => m.status === "approved"),
     adminMemberId: members.find((m) => m.user_id === adminIds[0])!.id,
+    doorMembers: members.filter((m) => m.user_id === activeIds[0] || m.user_id === activeIds[1]),
   };
 }
 
@@ -316,14 +319,14 @@ async function seedRushees(cycleId: string) {
     const buf = await portrait(people[i].sex, Math.floor(i / 2));
     if (!buf) return;
     const objectPath = `${cycleId}/${rusheeId}/registration-seed.jpg`;
-    const { error } = await db.storage.from("photos").upload(objectPath, buf, { contentType: "image/jpeg", upsert: true });
-    if (error) throw new Error(`photo ${objectPath}: ${error.message}`);
+    const problem = await putPhoto(db.storage, objectPath, await photoFiles(buf));
+    if (problem) throw new Error(`photo ${objectPath}: ${problem}`);
     must(await db.from("rushees").update({ registration_photo_path: objectPath }).eq("id", rusheeId), "photo path");
     uploaded++;
   });
 
   console.log(`  ${rusheeIds.length} rushees, ${uploaded} with photos`);
-  return rusheeIds;
+  return { rusheeIds, sexes: people.map((p) => p.sex) };
 }
 
 // ---------------------------------------------------------------------------
@@ -331,11 +334,13 @@ async function seedRushees(cycleId: string) {
 // ---------------------------------------------------------------------------
 
 async function seedActivity(
-  rusheeIds: string[],
+  cycleId: string,
+  { rusheeIds, sexes }: { rusheeIds: string[]; sexes: Sex[] },
   r1: { id: string; starts_at: string | null },
   r2: { id: string; starts_at: string | null },
   approved: { id: string }[],
   doorMemberId: string,
+  doorMembers: { id: string }[],
 ) {
   // Some rushees stand out. A skewed weight makes the vote totals look like a real night.
   const popularity = new Map(rusheeIds.map((id) => [id, Math.pow(faker.number.float({ min: 0.05, max: 1 }), 3)]));
@@ -345,7 +350,7 @@ async function seedActivity(
     faker.helpers.arrayElements(rusheeIds.filter((id) => !r1Attendees.includes(id)), 8),
   );
 
-  const checkIns = (eventId: string, attendees: string[], from: string, spanMinutes: number) =>
+  const checkIns = (round: number, eventId: string, attendees: string[], from: string, spanMinutes: number) =>
     attendees.map((rushee_id) => {
       const manual = faker.datatype.boolean({ probability: 0.06 });
       return {
@@ -353,15 +358,32 @@ async function seedActivity(
         rushee_id,
         method: manual ? ("manual" as const) : ("self" as const),
         checked_in_by: manual ? doorMemberId : null,
-        photo_path: null,
+        photo_path: manual ? null : `${cycleId}/${rushee_id}/checkin-${round}-seed.jpg`,
         created_at: addMinutes(from, faker.number.int({ min: -10, max: spanMinutes })),
       };
     });
 
   // Tonight's check-ins happened in the last 90 minutes, whatever time the seed runs.
   const r2From = addMinutes(new Date().toISOString(), -90);
-  must(await db.from("check_ins").insert(checkIns(r1.id, r1Attendees, r1.starts_at!, 75)), "r1 check-ins");
-  must(await db.from("check_ins").insert(checkIns(r2.id, r2Attendees, r2From, 85)), "r2 check-ins");
+  const rows = [
+    ...checkIns(1, r1.id, r1Attendees, r1.starts_at!, 75),
+    ...checkIns(2, r2.id, r2Attendees, r2From, 85),
+  ];
+  let selfies = 0;
+  await inBatches(rows.filter((c) => c.photo_path), 10, async (c) => {
+    const i = rusheeIds.indexOf(c.rushee_id);
+    const buf = await portrait(sexes[i], Math.floor(i / 2));
+    if (!buf) return; // the gallery falls back to the registration photo
+    const problem = await putPhoto(db.storage, c.photo_path!, await fakeSelfie(buf, c.event_id === r1.id ? 1 : 2));
+    if (problem) throw new Error(`selfie ${c.photo_path}: ${problem}`);
+    selfies++;
+  });
+  must(await db.from("check_ins").insert(rows), "check-ins");
+  // Two actives work the door, so the Door tab can be tried.
+  must(
+    await db.from("door_actives").insert(doorMembers.map((m) => ({ cycle_id: cycleId, member_id: m.id, added_by: doorMemberId }))),
+    "door actives",
+  );
 
   const castVotes = (eventId: string, attendees: string[], voters: { id: string }[]) => {
     const weighted = attendees.map((id) => ({ value: id, weight: popularity.get(id)! }));
@@ -385,7 +407,7 @@ async function seedActivity(
   must(await db.from("votes").insert(r2Votes), "r2 votes");
 
   console.log(
-    `  Check-ins: ${r1Attendees.length} at Meet the Chapter, ${r2Attendees.length} so far at Social Night\n` +
+    `  Check-ins: ${r1Attendees.length} at Meet the Chapter, ${r2Attendees.length} so far at Social Night, ${selfies} selfies\n` +
       `  Votes: ${r1Voters.length} voters at Meet the Chapter (closed), ${r2Voters.length} so far at Social Night (open)`,
   );
 }
@@ -400,10 +422,10 @@ async function main() {
     return;
   }
   console.log(`Seeding ${url}`);
-  const { approved, adminMemberId } = await seedMembers();
+  const { approved, adminMemberId, doorMembers } = await seedMembers();
   const { cycleId, r1, r2 } = await seedCycles();
-  const rusheeIds = await seedRushees(cycleId);
-  await seedActivity(rusheeIds, r1, r2, approved, adminMemberId);
+  const seeded = await seedRushees(cycleId);
+  await seedActivity(cycleId, seeded, r1, r2, approved, adminMemberId, doorMembers);
   console.log("Done. Run `pnpm dev:local` and use the Dev panel to switch accounts.");
 }
 

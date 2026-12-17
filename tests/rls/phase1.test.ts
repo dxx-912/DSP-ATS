@@ -131,7 +131,7 @@ describe("rushee", () => {
     // Give the other rushee a check-in and a vote so there is something to hide.
     const [r1] = await activeEvents();
     const admin = await createMember("admin", "approved");
-    await serviceClient().from("check_ins").insert({ event_id: r1.id, rushee_id: other.rushee.id, method: "self" });
+    await serviceClient().from("check_ins").insert({ event_id: r1.id, rushee_id: other.rushee.id, method: "manual" });
     await serviceClient()
       .from("votes")
       .insert({ event_id: r1.id, voter_member_id: admin.member.id, rushee_id: other.rushee.id, count: 1 });
