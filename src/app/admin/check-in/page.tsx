@@ -69,7 +69,7 @@ async function CheckIn() {
         )}
         {open && (
           <Section title="Check in by name">
-            <ManualCheckIn eventId={open.id} />
+            <ManualCheckIn eventId={open.id} canUndo={open.voting_state !== "closed"} voting={open.voting_enabled} />
           </Section>
         )}
         <Section title="Events">

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check, Minus } from "lucide-react";
 import { z } from "zod";
+import { UndoCheckIn } from "@/components/door/undo-check-in";
 import { MemberHeader } from "@/components/header";
 import { PhotoTile } from "@/components/rushee/photo-tile";
 import { Badge, Card, List, Loading, Page, Section, TextLink, cx } from "@/components/ui";
@@ -114,7 +115,7 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
               const started = e.starts_at && new Date(e.starts_at) <= active.now;
               const total = totals.get(e.id);
               return (
-                <li key={e.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <span className={cx("flex size-7 shrink-0 items-center justify-center rounded-full", c ? "bg-success-soft text-success" : "bg-surface-2 text-subtle")}>
                     {c ? <Check className="size-4" strokeWidth={3} aria-hidden /> : <Minus className="size-4" aria-hidden />}
                   </span>
@@ -133,6 +134,7 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
                     </p>
                   )}
                   {e.voting_state === "open" && <span className="shrink-0 text-xs text-muted">Voting open</span>}
+                  {admin && c && e.voting_state !== "closed" && <UndoCheckIn eventId={e.id} rusheeId={rushee.id} name={name} voting={e.voting_enabled} />}
                 </li>
               );
             })}

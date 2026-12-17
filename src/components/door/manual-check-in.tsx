@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { checkInByName, searchDoor, type DoorMatch } from "@/app/door/actions";
+import { UndoCheckIn } from "@/components/door/undo-check-in";
 import { Avatar, Badge, Button, ErrorText, List } from "@/components/ui";
 
-// Find someone by name and check them in. For admins and door actives.
-export function ManualCheckIn({ eventId }: { eventId: string }) {
+// Find someone by name and check them in. For admins and door actives. Admins can also undo.
+export function ManualCheckIn({ eventId, canUndo = false, voting = false }: { eventId: string; canUndo?: boolean; voting?: boolean }) {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ query: string; matches: DoorMatch[]; error?: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [done, setDone] = useState<Set<string>>(new Set());
+  // What this screen changed since the last search, over what the search said.
+  const [changed, setChanged] = useState<Record<string, boolean>>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
   const latest = useRef("");
   const q = query.trim();
@@ -21,7 +23,9 @@ export function ManualCheckIn({ eventId }: { eventId: string }) {
     const t = setTimeout(async () => {
       const res = await searchDoor(eventId, q).catch(() => ({ matches: [], error: "No connection. Try again." }));
       // A slow answer to an older search must not replace a newer one.
-      if (latest.current === q) setResult({ query: q, ...res });
+      if (latest.current !== q) return;
+      setResult({ query: q, ...res });
+      setChanged({});
     }, 250);
     return () => clearTimeout(t);
   }, [q, eventId]);
@@ -32,7 +36,7 @@ export function ManualCheckIn({ eventId }: { eventId: string }) {
     const res = await checkInByName(eventId, id).catch(() => ({ error: "No connection. Try again." }));
     setBusy(null);
     if (res.error) setProblems((p) => ({ ...p, [id]: res.error! }));
-    else setDone((d) => new Set(d).add(id));
+    else setChanged((c) => ({ ...c, [id]: true }));
   }
 
   const shown = q.length >= 2 ? result : null;
@@ -57,7 +61,9 @@ export function ManualCheckIn({ eventId }: { eventId: string }) {
         )}
         {shown && shown.matches.length > 0 && (
           <List>
-            {shown.matches.map((m) => (
+            {shown.matches.map((m) => {
+              const checkedIn = changed[m.id] ?? m.checkedIn;
+              return (
               <li key={m.id} className="px-3 py-3">
                 <div className="flex items-center gap-3">
                   <Avatar src={m.photo} name={m.name} size="lg" />
@@ -68,7 +74,7 @@ export function ManualCheckIn({ eventId }: { eventId: string }) {
                     </p>
                     <p className="truncate text-xs text-muted">{m.year}</p>
                   </div>
-                  {m.checkedIn || done.has(m.id) ? (
+                  {checkedIn ? (
                     <Badge tone="success" dot>Checked in</Badge>
                   ) : (
                     <Button disabled={busy !== null} onClick={() => onCheckIn(m.id)}>
@@ -76,9 +82,15 @@ export function ManualCheckIn({ eventId }: { eventId: string }) {
                     </Button>
                   )}
                 </div>
+                {checkedIn && canUndo && (
+                  <div className="mt-1 flex justify-end">
+                    <UndoCheckIn eventId={eventId} rusheeId={m.id} name={m.name} voting={voting} onDone={() => setChanged((c) => ({ ...c, [m.id]: false }))} />
+                  </div>
+                )}
                 {problems[m.id] && <p role="alert" className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problems[m.id]}</p>}
               </li>
-            ))}
+              );
+            })}
           </List>
         )}
       </div>

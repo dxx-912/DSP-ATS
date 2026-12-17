@@ -597,6 +597,9 @@ isOneToOne: false
 "set_test_focus":
 { Args: { "p_cycle_id": string }; Returns: undefined
                            },
+"undo_check_in":
+{ Args: { "p_event_id": string,"p_rushee_id": string }; Returns: string
+                           },
 "update_my_rushee_profile":
 { Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
               "created_at": string,
