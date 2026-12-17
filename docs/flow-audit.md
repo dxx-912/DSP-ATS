@@ -142,7 +142,7 @@ None of the four can be finished yet.
 | 6. UCLA accounts only | Partial | Gmail, lookalike domains, subdomains and `@dsp.test` were refused. Changing an account to Gmail failed at confirmation. | The running local stack let someone sign up with a password using a UCLA address they had not proved they own. `config.toml` now has `enable_confirmations = true`, but the local containers are older than that change. The hosted setting was not checked. |
 | 7. Secret key stays on the server | Pass | `check:bundle` and a separate search of the browser files. | |
 | 8. Emails never contain decisions | Pass | **Built.** One fixed text with no name in it, checked for words that could hint at a result. `release-emails.test.ts`. | |
-| 9. Audit log | Partial | Role changes, approvals, revokes and check-in changes were logged. **Built:** voting open and close, exceptions, cuts, changes to a cut, releases, email retries and check-in undo are logged. | Final decisions, exports and transcript views do not exist yet. Cuts made by the test cycle tool are logged only as a stage change. |
+| 9. Audit log | Partial | Role changes, approvals, revokes and check-in changes were logged. **Built:** voting open and close, exceptions, cuts, changes to a cut, releases, email retries and check-in undo are logged. | Final decisions, exports and transcript views do not exist yet. Cuts made by the test cycle tool are logged the same way, without a person's name. |
 | 10. Cycle limits and purge | Partial | **Fixed:** admins read the current cycle and the two before it, nothing older. Actives read the active cycle only. | The purge, planned for after rush. |
 
 ### Leak risks
