@@ -1,73 +1,60 @@
 # Build plan
 
-Rush is in January 2027. Build one phase at a time. At the end of each phase: run the RLS tests, test with the seed data on a phone sized viewport, then stop and summarize.
+Rush is January 11 to 15, 2027. CLAUDE.md sets the order and wins over this file. Build one step at a time. At the end of each step: run the tests, try it with the seed data on a phone sized screen, then stop and summarize.
 
-Target: Phases 0 to 4 by early December, Phases 5 to 9 over winter break, Phase 10 plus a full dry run with real actives at least one week before rush.
+## Done
 
-## Phase 0: Foundation
-- Next.js app, Supabase project, Vercel deploy, environment variables
-- UCLA only sign in, enforced server side
-- profiles and members, the "I'm rushing / I'm an active" choice, admin approval of actives, admin bootstrap
-- RLS helper functions, test harness for policies, audit_log
-- Seed script skeleton
-- Done when: a non UCLA email cannot sign in, a pending active sees nothing, an admin can approve them, and the tests prove it.
+- **Foundation:** Next.js app, UCLA only sign in, profiles and members, approval, admin bootstrap, RLS helpers and tests, audit_log, seed.
+- **Cycles and registration:** cycle setup, registration with a photo, the rushees, pipeline and releases split, rushee portal.
+- **Test cycles:** fake cycles up to Round 3, with view switching.
 
-## Phase 1: Cycles and registration
-- Admin cycle setup: events, vote budgets, status templates
-- Rushee registration with photo upload to the private bucket
-- rushees, rushee_pipeline and rushee_releases split
-- Rushee portal: profile, released status, next event
-- Done when: a rushee can register and see only their own portal, and the seed creates 200 rushees.
+## Must ship before rush, in this order
 
-## Phase 2: Check-in and gallery
-- Event codes, self check-in by code, manual check-in fallback
+### 1. Check-in, gallery and profile
+- Event code plus selfie in Rounds 1 to 3, code only in Round 4, no check-in for Bid Interviews
+- Manual check-in by name, for admins and the door actives an admin picks
 - Live check-in count for admins
-- Active gallery and the first version of the rushee profile page
-- Done when: a check-in at the door takes under 30 seconds on a phone, and the gallery loads 200 photos smoothly.
+- Active gallery of the current round, with that event's selfie first, and the rushee profile page
+- Done when: a check-in at the door takes under 30 seconds on a phone, the database refuses a code without a selfie in Rounds 1 to 3, the gallery loads 200 photos smoothly, and an active finds everything that exists about a rushee on one page.
 
-## Phase 3: Voting, cuts and release
-- Voting screen with budget enforced in the database
+### 2. Voting, cuts, release and the update email
+- Voting screen with the budget enforced in the database
 - Open and close rounds, participation count, tallies after close
-- Cut screen with combined rankings and ties
-- Release step plus Resend "Application update" emails
+- Cut screen with combined rankings, ties highlighted and never broken automatically
+- Release as a separate step, plus the Resend "Application update" email
 - Done when: 50 seeded actives can vote at once without breaking the budget, and a rushee sees nothing until release.
 
-## Phase 4: Comments and full profile
-- Comments with edit and delete
-- Profile timeline: attendance, votes per round, comments, re-rusher badge placeholder
-- Done when: an active can find everything about a rushee from one page.
-
-## Phase 5: Application
-- Admin question setup, rushee application with autosave, resume and transcript upload, deadline, reopen
+### 3. Application and file uploads
+- Opens on the Cut 2 release for everyone moving on
+- Admin question setup, autosave, resume and transcript upload, deadline, reopen
 - Transcript restricted to admins, with access logged
 - Done when: the tests prove an active cannot get a transcript by any route.
 
-## Phase 6: Rooms and interview scheduling
-- Rooms with reservation tracking
-- Slot generation, interviewer signup, rushee booking and rescheduling
-- Admin grid view
-- Done when: double booking a room, an interviewer or a rushee is impossible.
-
-## Phase 7: Evaluation
-- Interview screen with questions, profile, notes and rubric
+### 4. Interview evaluation
+- Admins assign rushees and interviewers to slots by hand, so this works without self booking
+- At least 3 and at most 5 interviewers per slot. Under 3 is flagged and the interview goes ahead.
+- Interview screen with questions, profile, notes and rubric, seeded from docs/rubric.md
 - Blind until submitted, scoring lock, missing evaluation dashboard
-- Seed the rubric from docs/rubric.md
-- Done when: an interviewer cannot see a co interviewer's scores before submitting.
+- Done when: an interviewer cannot see another interviewer's scores before submitting.
 
-## Phase 8: Live deliberation
-- Session setup and ordering
-- Presenter view, admin console, active phone voting, hidden results until reveal, revote
-- Supabase Realtime
-- Done when: a 50 person simulated vote updates live, and results stay hidden until reveal.
-
-## Phase 9: Bids and rejection calls
+### 5. Bid marking and rejection call list
 - Bid list, bid called marking
-- Caller assignment, "My calls" list, call logging, admin dashboard
+- Caller assignment, "My calls" list, call logging, admin dashboard. Only rushees who interviewed are called.
 - Final status release
-- Done when: an admin can see at a glance every rushee who has not been contacted.
+- Done when: an admin can see at a glance every interviewed rushee who has not been contacted.
 
-## Phase 10: Cross cycle and hardening
-- Re-rusher matching
-- Retention purge job (keep current plus two prior cycles), CSV export, audit log viewer
-- Security review: every policy test passes, no service role key in client bundles, signed URL expiry checked
-- Dry run of a full mini rush with a few real actives
+### 6. Security review and dry run
+- Every policy test passes, no secret key in client bundles, signed URL expiry checked
+- Full dry run with real actives at least one week before Round 1
+
+## Should ship before the dry run, if time allows, in this order
+
+- **Comments:** edit and delete own, shown on the profile.
+- **Interview booking and rooms:** rooms with reservation tracking, slot generation, interviewer signup, rushee booking and rescheduling, admin grid. Done when double booking a room, an interviewer or a rushee is impossible.
+- **Live deliberation:** session setup and order, presenter view, admin console, phone voting, results hidden until reveal, revote, over Supabase Realtime. Done when a 50 person simulated vote updates live and stays hidden until reveal.
+
+## After rush
+
+- Re-rusher badge
+- CSV export and audit log viewer
+- Retention purge, keeping the current cycle and the two before it

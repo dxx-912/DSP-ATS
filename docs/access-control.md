@@ -26,10 +26,10 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | profiles | own row: read and update | read rows of rushees in the active cycle, and other members | all |
 | members | none | read approved members (name only) | all |
 | cycles, events | read the active cycle and its events (no checkin_code) | read active cycle | all |
-| rushees | own row: read; update until Round 3 | read rows in the active cycle | all, every cycle |
+| rushees | own row: read; update until Round 3 | read rows in the active cycle | all, current cycle and the two before it |
 | rushee_pipeline | none | read, active cycle | all |
 | rushee_releases | own row: read | read, active cycle | all; insert and update only through the release function |
-| check_ins | insert own through the check-in function with a valid code; read own | read, active cycle | all |
+| check_ins | insert own through the check-in function with a valid code, plus a selfie in Rounds 1 to 3; read own | read, active cycle; door actives check in by name through a function | all |
 | votes | none | insert, update and delete own while the event is open; read own | no direct read of individual rows |
 | vote tallies (function) | none | totals for closed events | totals for closed events; participation count for open events |
 | comments | none | read all, active cycle; insert own; update and delete own | all, including delete |
@@ -37,7 +37,7 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | application_files (resume) | own: upload and read | read | all |
 | application_files (transcript) | own: upload and read | **none** | read (log every access to audit_log) |
 | rooms, interview_slots | read slots open for booking (time and room only) | read | all |
-| slot_interviewers | none | read; insert and delete own, enforced by function | all |
+| slot_interviewers | none | read; insert and delete own, enforced by function, at most 5 per slot | all |
 | interview_bookings | own: insert, change and cancel until the deadline, enforced by function | read | all |
 | evaluations, evaluation_scores | none | own: read and write. Others for the same rushee only after submitting own. All in the active cycle once scoring is locked | all |
 | deliberation_* | none | read the current item; cast own vote while voting is open; totals only after reveal | all |
@@ -80,7 +80,7 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 - Personas are fake accounts listed in `test_personas`, with reserved `@dsp.test` emails. The auth trigger accepts a `@dsp.test` address only if a persona row reserved it. The login form still accepts UCLA addresses only.
 - `private.active_cycle_id()` resolves per user: a persona gets their own test cycle, an admin with admin view on gets that test cycle, everyone else gets the real active cycle. Every active cycle rule goes through it, so personas and real users never see each other's rushees, events, votes or photos.
 - Real members and personas cannot read each other's profiles (`private.same_world`).
-- Personas are never admins (trigger on members). Admins read every cycle and manage real members.
+- Personas are never admins (trigger on members). Admins read every test cycle and manage real members.
 - Only real admins can create, advance, simulate, delete, enter a persona (act-as) or turn on admin view. Each is a database function that writes audit_log before the server's service role engine runs.
 - Act-as: the admin's own session is set aside in an httpOnly cookie, a persona session is minted on the server, and "Exit testing" restores the saved session. The Admin, Active and Rushee view buttons do the same steps: they restore the admin session first, then turn on admin view or enter a persona, so every switch is checked and logged as the admin.
 - Active personas use real names from the public chapter site (src/lib/test-cycles/roster.ts, server only). They are still `@dsp.test` accounts, not linked to the real person's account. Nothing but the name, NIB status and e-board position is real. Rushees are always generated.
@@ -89,6 +89,6 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 
 ## Check-in
 
-- `check_in(code)` works only for a rushee, while an admin has check-in open for that event, in the rushee's own cycle, and only for a round they have been released into. It checks `rushee_releases`, not the pipeline, so a refusal never reveals an unreleased cut.
+- `check_in(code)` works only for a rushee, while an admin has check-in open for that event, in the rushee's own cycle, and only for a round they have been released into. It checks `rushee_releases`, not the pipeline, so a refusal never reveals an unreleased cut. Rounds 1 to 3 also need a selfie.
 - `events.checkin_code` is not granted to anyone. Admins read it through `get_check_in_code`, only while check-in is open.
 - Opening, closing and changing the code are admin only and written to audit_log. One event per cycle can be open at a time.

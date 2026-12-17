@@ -47,7 +47,7 @@ There is no waitlist, and bids are never declined.
 - Create a cycle (for example "Winter 2027") with its events, dates, locations and vote budget per event.
 - Configure application questions, interview questions and rubric criteria.
 - Edit status message templates (what rushees see in the portal for each status).
-- Only one cycle is active at a time.
+- Only one cycle is active at a time. A cycle cannot be activated until Round 3 has a start time.
 
 ### F3. Rushee registration and profile
 - All info and the photo are collected before rush starts. Admins turn registration off when rush begins.
@@ -56,14 +56,15 @@ There is no waitlist, and bids are never declined.
 - The rushee portal shows their profile, their released status, and next steps (event details, application, interview booking).
 
 ### F4. Event check-in
-- Primary flow: the rushee signs in at the door and enters the event code shown at the entrance. Nothing else is asked for, since their profile and photo are already done.
+- Primary flow, Rounds 1 to 3: at the door, the rushee enters the event code shown at the entrance and takes a selfie on the same screen. Both are required, and the database refuses one without the other. The selfie is stored on the check-in.
+- Round 4: the event code only. Bid Interviews have no check-in.
 - Event codes are short, only valid while an admin has check-in open for that event, and an admin can rotate them.
-- Fallback flow: an admin or designated door active searches the rushee by name and checks them in manually.
-- Only rushees still in the pipeline can check in to a given round.
+- Fallback flow: an admin, or a door active an admin picks, finds the rushee by name and checks them in. No selfie is needed, because someone is looking at the person.
+- Only rushees released into a round can check in to it. If someone cannot, the door only sees "Not on the list for this event", whatever the reason.
 - Admin view: live count of who has checked in.
 
 ### F5. Gallery and rushee profile (active view)
-- Mobile gallery of rushees in the current round with photo and name, searchable by name. The photo shown is the registration photo.
+- Mobile gallery of rushees in the current round with photo and name, searchable by name. It shows that event's check-in selfie first and falls back to the registration photo. Small images are loaded, not the full upload.
 - The profile page has everything in one place: photos, basic info, attendance per event, vote totals per closed round, comments, application (minus transcript), interview evaluations once scoring is locked, re-rusher badge, and pipeline status.
 - Admins also see the transcript and the audit history for that rushee.
 
@@ -84,17 +85,18 @@ There is no waitlist, and bids are never declined.
 - Cut screen: rushees in the current round, ranked by the relevant vote total, with per round vote columns, attendance, comment count and re-rusher badge. Ties are highlighted.
 - Admins set an advance count or toggle rushees individually, then confirm. This only changes internal status.
 - A separate "Release" step publishes statuses to rushee portals and sends an "Application update" email through Resend to everyone whose status changed. Nothing is visible to rushees until release.
-- Released statuses: Registered, Invited to next round (with event details), Not moving forward, Application open, Interview booked, Final decision.
+- Released statuses: Registered, Invited to next round (with event details), Not moving forward, Application open, Interview booked, Final decision. After the Cut 2 release the portal shows the Aftermath details and the open application together.
+- Moving from Aftermath to Bid Interviews needs no release and no email.
 
-### F9. Application (Round 5)
-- Opens automatically for rushees released into Round 5.
+### F9. Application
+- Opens automatically on the Cut 2 release, before Aftermath, for everyone moving on.
 - Short answer questions configured by admins (with character limits), a resume PDF and a transcript PDF.
 - Autosave drafts. Submit before the deadline. Admins can reopen an application.
 - Actives see answers and resume. Only admins see the transcript.
 
 ### F10. Interview scheduling and rooms
 - Rooms: name, building, who on the team reserved it, whether the reservation is confirmed, available time window, notes. This replaces verbal confirmation of room bookings.
-- Admins generate slots from rooms and a time range (default 30 minutes, default 2 interviewers per slot).
+- Admins generate slots from rooms and a time range (default 30 minutes, at least 3 interviewers per slot and at most 5). If someone drops out and a slot falls under 3, the interview goes ahead and the slot is flagged.
 - Actives sign up as interviewers on slots. No overlapping signups.
 - Rushees book exactly one slot and can reschedule until the booking deadline. Double booking is blocked in the database.
 - Admin grid view: rooms by time, with booked rushees, interviewers and empty interviewer seats flagged.

@@ -48,7 +48,7 @@ A rushee only ever sees their own profile, application, booking and released sta
 2. **Register before rush starts.** Name, preferred name, pronouns (optional), year, major, phone and a photo. Editable until Round 3 starts. Registration is refused when an admin has closed it.
 3. **Portal.** Shows their profile, released status and the next thing to do.
 4. **Check in, Rounds 1 to 3.** In the portal at the door, enter the event code and take a selfie on the same screen. Both are required. Then a clear "You're checked in" state.
-5. **Check in, Round 4.** Event code only.
+5. **Check in, Round 4.** Event code only. There is no check-in for Bid Interviews.
 6. **After a release.** An "Application update" email links to the portal. The email never hints at the result. The portal shows one of:
    - **Moving on:** the next event with time and place.
    - **Not moving forward:** a short, kind message. No application, booking or check-in. No vote count, reason or names. No phone call if this happens before Bid Interviews.
@@ -76,13 +76,13 @@ Actives use this on phones at crowded events with weak signal. Keep pages small 
 
 Admins can do everything an active can, plus run the cycle.
 
-1. **Set up.** Create a cycle with events, dates, locations, vote budgets, status messages, application questions, interview questions and rubric criteria. Rubric criteria lock once the first evaluation is submitted. Only one real cycle is active at a time.
+1. **Set up.** Create a cycle with events, dates, locations, vote budgets, status messages, application questions, interview questions and rubric criteria. Rubric criteria lock once the first evaluation is submitted. Only one real cycle is active at a time. A cycle cannot be activated until Round 3 has a start time, because profile edits close then.
 2. **Manage members.** Approve or revoke actives, promote to admin, flag new initiates. The last admin cannot be removed.
 3. **Open and close registration.** Close it when rush starts.
-4. **Run the door.** Open check-in for one event, show the code, change the code at any time, watch a live count. An admin, or a door active they pick, can check someone in by name. Manual check-in does not need a selfie, because someone is looking at the person.
+4. **Run the door.** Open check-in for one event, show the code, change the code at any time, watch a live count. An admin, or a door active they pick, can check someone in by name. Manual check-in does not need a selfie, because someone is looking at the person. If someone cannot check in, the door only sees "Not on the list for this event", whatever the reason.
 5. **Run voting.** Open and close each round. While open, see only how many actives have voted.
 6. **Make the cut.** See rushees ranked on the right rounds, with votes per round, attendance, comment count and ties highlighted. Set a cutoff or pick people one by one, then confirm.
-7. **Release.** Review who will see what, then release. This updates portals and sends the emails. The Cut 2 release also opens the application for everyone moving on, with no extra step.
+7. **Release.** Review who will see what, then release. This updates portals and sends the emails. The Cut 2 release also opens the application for everyone moving on, with no extra step. Moving from Aftermath to Bid Interviews needs no release and no email.
 8. **Review applications.** Admins can open transcripts. Every view is logged.
 9. **Schedule interviews.** Enter rooms and who reserved them, then generate slots, 30 minutes each by default. Every slot needs at least 3 interviewers and holds at most 5. See rooms by time, with slots under 3 flagged. If someone drops out and a slot falls under 3, the booking stands, the interview goes ahead and the slot stays flagged so an admin can fill it.
 10. **Track evaluations.** See which are missing and from whom. Lock scoring when all are in. Once locked, averages and recommendation counts show to all actives. Show the number of interviewers next to each average.
@@ -118,7 +118,7 @@ A past rush leaked a spreadsheet to rushees. Treat every item as a release block
 
 As of Dec 16, 2026. Check the code and `git status` before trusting this list.
 
-**Exists:** sign in, roles, approval, cycle setup, registration, rushee portal, a basic roster and test cycles. Code check-in and its admin screen are in the working tree but not committed. Check-in has no selfie and no manual check-in yet. Tables for votes exist, but not the voting screens.
+**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, a basic roster, test cycles up to Round 3, and check-in by code with its admin screen. Check-in has no selfie and no manual check-in yet. The votes table and the totals after close exist, but not the voting screens. `docs/flow-audit.md` has the detail, step by step.
 
 Must ship before rush, in this order:
 
@@ -163,13 +163,7 @@ Extend test cycles through Round 5 and calls as those features land. Before the 
 
 ## Where this overrides docs/
 
-| Topic | docs/ says | Build this |
-|---|---|---|
-| Check-in | Event code only, registration photo shown everywhere | Code plus selfie in Rounds 1 to 3, stored on the check-in. Gallery shows that event's selfie first. |
-| Application opening | On release into Round 5 | On the Cut 2 release, before Aftermath |
-| Interviewers per slot | Default 2 | At least 3, at most 5 |
-| Calls | Not stated for earlier cuts | Only for rushees who interviewed |
-| Build order | Phases 2 to 10 in sequence | The order above |
+No known differences as of December 16, 2026. If you find one, this file wins: fix the doc in the same change, or list it here until you can.
 
 ## Open decisions
 

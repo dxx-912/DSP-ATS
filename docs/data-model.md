@@ -14,7 +14,7 @@ Starting point, not a final schema. Adjust names and types as needed, but keep t
 ## Cycles and events
 
 **cycles**
-- name, status (draft | active | closed), registration_open (bool), scoring_locked (bool), settings (jsonb for defaults like slot length and interviewers per slot)
+- name, status (draft | active | closed), registration_open (bool), scoring_locked (bool), settings (jsonb for defaults like slot length, and 3 to 5 interviewers per slot)
 - Only one active cycle at a time.
 
 **events**
@@ -33,7 +33,8 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 - rushee_id, current_round, internal_status (active | cut | bid | no_bid), cut_after_round, votable_overrides (event ids)
 
 **rushee_releases**: what the rushee sees
-- rushee_id, released_status, message (rendered from template), released_at, released_by
+- rushee_id, released_status, released_round, message (rendered from template), released_at, released_by
+- One status is not enough after Cut 2: the portal shows Aftermath and the open application together. The application is open for anyone released into Round 4, whatever the status label says.
 
 **status_templates**
 - cycle_id, status key, title, body
@@ -41,7 +42,7 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 ## Check-in
 
 **check_ins**
-- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path (not used: the registration photo is shown everywhere)
+- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path (the selfie, required for self check-in in Rounds 1 to 3, null for manual check-in and Round 4)
 - Unique on (event_id, rushee_id)
 
 ## Voting
@@ -77,7 +78,7 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 - cycle_id, name, building, reserved_by_member_id, reservation_confirmed (bool), available_from, available_to, notes
 
 **interview_slots**
-- cycle_id, room_id, starts_at, ends_at, interviewer_capacity
+- cycle_id, room_id, starts_at, ends_at, interviewer_capacity (at most 5; under 3 is flagged, not blocked)
 - No two slots overlap in the same room.
 
 **slot_interviewers**
@@ -132,7 +133,7 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 
 ## Storage buckets (all private)
 
-- photos: registration photos
+- photos: registration photos and check-in selfies, each with a small copy for lists
 - resumes
 - transcripts
 - Path convention: {cycle_id}/{rushee_id}/{file}
