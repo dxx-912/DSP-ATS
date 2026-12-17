@@ -1,10 +1,11 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { Vote as VoteIcon } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Badge, ButtonLink, Card, EmptyState, Loading, Meter, Page, cx, focusRing } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
 import { getActiveCycle } from "@/lib/data/cycle";
+import { CUTS, getCut, type CutNumber } from "@/lib/data/cuts";
 import { VOTING } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { formatEventWhen } from "@/lib/time";
@@ -45,6 +46,12 @@ async function Rounds() {
     supabase.from("rushees").select("id, profiles(full_name), rushee_pipeline(internal_status, votable_overrides)").eq("cycle_id", cycle.id),
     current ? supabase.from("check_ins").select("rushee_id").eq("event_id", current.id) : Promise.resolve({ data: [] }),
   ]);
+  const cuts = Object.fromEntries(
+    await Promise.all(([1, 2] as const).map(async (n) => {
+      const [cut, { data: blocker }] = await Promise.all([getCut(supabase, cycle.id, n), supabase.rpc("cut_status", { p_cut: n })]);
+      return [n, { cut, blocker }] as const;
+    })),
+  ) as Record<CutNumber, CutInfo>;
   const here = new Set((checkIns ?? []).map((c) => c.rushee_id));
   const people = (rushees ?? [])
     .filter((r) => r.rushee_pipeline?.internal_status !== "cut")
@@ -60,7 +67,8 @@ async function Rounds() {
         {events.map((e) => {
           const n = counts.get(e.id)!;
           return (
-            <Card key={e.id} className="mb-4" data-round={e.round_number}>
+            <Fragment key={e.id}>
+            <Card className="mb-4" data-round={e.round_number}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-lg font-semibold tracking-tight">{e.name}</h2>
@@ -92,10 +100,43 @@ async function Rounds() {
                 </details>
               )}
             </Card>
+            {e.round_number === CUTS[1].after && <CutCard n={1} info={cuts[1]} />}
+            {e.round_number === CUTS[2].after && <CutCard n={2} info={cuts[2]} />}
+            </Fragment>
           );
         })}
         {events.length === 0 && <EmptyState title="No round in this cycle has voting" />}
       </Page>
     </>
+  );
+}
+
+type CutInfo = { cut: Awaited<ReturnType<typeof getCut>>; blocker: string | null };
+
+function CutCard({ n, info: { cut, blocker } }: { n: CutNumber; info: CutInfo }) {
+  const moving = cut?.cut_decisions.filter((d) => d.advance).length ?? 0;
+  const out = (cut?.cut_decisions.length ?? 0) - moving;
+  return (
+    <Card className="mb-4 border-accent/30" data-cut={n}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Cut {n}</h2>
+          <p className="text-sm text-muted">Ranked on {CUTS[n].ranked}</p>
+        </div>
+        {cut?.released_at ? <Badge tone="success">Released</Badge> : cut ? <Badge tone="gold" dot>Not released</Badge> : <Badge>Not made</Badge>}
+      </div>
+      {cut ? (
+        <p className="tabular mt-3 text-sm">
+          <span className="font-semibold">{moving}</span> moving on, <span className="font-semibold">{out}</span> not moving on.
+          {!cut.released_at && " Rushees see nothing until you release it."}
+        </p>
+      ) : (
+        blocker && <p className="mt-3 text-sm text-muted">{blocker}.</p>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {!cut?.released_at && !blocker && <ButtonLink href={`/admin/cuts/${n}`} variant={cut ? "secondary" : "primary"}>{cut ? "Change the cut" : "Make the cut"}</ButtonLink>}
+        {cut && <ButtonLink href={`/admin/cuts/${n}/release`} variant={cut.released_at ? "secondary" : "primary"}>{cut.released_at ? "See the release" : "Review the release"}</ButtonLink>}
+      </div>
+    </Card>
   );
 }

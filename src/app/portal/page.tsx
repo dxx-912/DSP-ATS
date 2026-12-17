@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Camera, Check, ChevronRight, Clock, MapPin, Pencil } from "lucide-react";
+import { Camera, Check, ChevronRight, Clock, FileText, MapPin, Pencil } from "lucide-react";
 import { Header } from "@/components/header";
 import { Avatar, Badge, ButtonLink, Card, Skeleton, cx, focusRing } from "@/components/ui";
 import { displayName, requireRushee } from "@/lib/auth/viewer";
@@ -60,6 +60,8 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
   const status = release ? RELEASED[release.released_status] : RELEASED.registered;
   const finished = release?.released_status === "not_moving_forward" || release?.released_status === "final_decision";
   const invitedThrough = release?.released_round ?? 2;
+  // The Cut 2 release opens the application for everyone moving on to Round 4.
+  const applicationOpen = !finished && invitedThrough >= 4;
   const events = (active?.events ?? []).filter((e) => e.round_number <= invitedThrough);
   const next = finished ? null : currentOrNextEvent(events, now);
   // Check-in is open for an event they are invited to.
@@ -133,6 +135,20 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
         )}
 
         {next && <NextEvent event={next} now={now} />}
+
+        {applicationOpen && (
+          <Card className="p-5" data-application>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-medium text-muted">Your application</p>
+              <Badge tone="gold" dot>Open</Badge>
+            </div>
+            <h2 className="mt-2 flex items-center gap-2 text-xl font-semibold tracking-tight">
+              <FileText className="size-5 shrink-0 text-muted" aria-hidden />
+              The form is coming soon
+            </h2>
+            <p className="mt-1.5 text-[15px] leading-relaxed text-muted">You will fill it in right here. There is nothing to do yet.</p>
+          </Card>
+        )}
 
         {events.length > 0 && (
           <Card className="p-0">
