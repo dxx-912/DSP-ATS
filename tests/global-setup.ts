@@ -22,4 +22,7 @@ export default function setup() {
   process.env.SUPABASE_SECRET_KEY = status.SECRET_KEY;
   process.env.TEST_DB_URL = status.DB_URL;
   process.env.TEST_MAILPIT_URL = status.MAILPIT_URL;
+  process.env.MAILPIT_URL = status.MAILPIT_URL;
+  process.env.APP_URL = "http://localhost:3110";
+  process.env.RESEND_API_KEY = "";
 }

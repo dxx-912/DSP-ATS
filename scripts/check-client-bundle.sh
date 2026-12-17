@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -d .next/static ] || { echo "Run pnpm build first"; exit 1; }
-patterns='sb_secret_|SUPABASE_SECRET_KEY|service_role'
+patterns='sb_secret_|SUPABASE_SECRET_KEY|service_role|RESEND_API_KEY|api\.resend\.com'
 if grep -rEl "$patterns" .next/static; then
   echo "FAIL: secret material found in client bundle (files above)"; exit 1
 fi

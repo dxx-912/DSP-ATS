@@ -20,6 +20,10 @@ const child = spawn("pnpm", ["exec", "next", "dev", "--port", port], {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
     BOOTSTRAP_ADMIN_EMAIL: "",
+    // Email goes to Mailpit and nowhere else.
+    MAILPIT_URL: status.MAILPIT_URL,
+    APP_URL: `http://localhost:${port}`,
+    RESEND_API_KEY: "",
   },
 });
 child.on("exit", (code) => process.exit(code ?? 0));
