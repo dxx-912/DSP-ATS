@@ -642,7 +642,9 @@ export async function setStage(db: Db, cycleId: string, target: Stage): Promise<
       const id = await releaseCut(db, w, cut, stageNow(`release${cut}`));
       if (id) result.released.push(id);
     }
-    w = await load(db, cycleId); // who is still in has changed
+    // Who is still in has changed. Keep the events as first loaded: scheduleEvents has closed
+    // the later rounds by now, and only a round an admin closed should get no more votes.
+    w = { ...(await load(db, cycleId)), events: w.events };
   };
 
   await finish(1);

@@ -454,6 +454,7 @@ describe("engine", () => {
 
     const cut2 = await setStage(svc, id, "cut2");
     expect(cut2.released).toEqual([]);
+    expect(cut2.votes, "Round 3 was voted on before Cut 2").toBeGreaterThan(0);
     now = await people();
     expect(count(now, "application_open")).toBe(0);
     const in1 = 40 - out1.length;
