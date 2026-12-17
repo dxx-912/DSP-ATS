@@ -51,6 +51,64 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"cut_decisions": {
+                  Row: {
+                    "advance": boolean,"by_hand": boolean,"created_at": string,"cut_id": string,"rushee_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "advance": boolean,"by_hand"?: boolean,"created_at"?: string,"cut_id": string,"rushee_id": string
+                  }
+                  Update: {
+                    "advance"?: boolean,"by_hand"?: boolean,"created_at"?: string,"cut_id"?: string,"rushee_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cut_decisions_cut_id_fkey"
+      columns: ["cut_id"]
+isOneToOne: false
+      referencedRelation: "cuts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cut_decisions_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: false
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"cuts": {
+                  Row: {
+                    "created_at": string,"cut_number": number,"cycle_id": string,"id": string,"made_at": string,"made_by": string | null,"released_at": string | null,"released_by": string | null,"revision": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"cut_number": number,"cycle_id": string,"id"?: string,"made_at"?: string,"made_by"?: string | null,"released_at"?: string | null,"released_by"?: string | null,"revision"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"cut_number"?: number,"cycle_id"?: string,"id"?: string,"made_at"?: string,"made_by"?: string | null,"released_at"?: string | null,"released_by"?: string | null,"revision"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cuts_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cuts_made_by_fkey"
+      columns: ["made_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cuts_released_by_fkey"
+      columns: ["released_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"cycles": {
                   Row: {
                     "activated_at": string | null,"created_at": string,"id": string,"is_test": boolean,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"test_config": Json | null,"updated_at": string
@@ -94,6 +152,38 @@ isOneToOne: false
       columns: ["member_id"]
 isOneToOne: false
       referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"email_log": {
+                  Row: {
+                    "attempts": number,"claimed_at": string | null,"created_at": string,"cut_id": string,"cycle_id": string,"error": string | null,"id": string,"provider_id": string | null,"rushee_id": string,"send_key": string,"sent_at": string | null,"status": Database["public"]['Enums']["email_status"],"to_email": string,"unsure_since": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"cut_id": string,"cycle_id": string,"error"?: string | null,"id"?: string,"provider_id"?: string | null,"rushee_id": string,"send_key"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["email_status"],"to_email": string,"unsure_since"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"cut_id"?: string,"cycle_id"?: string,"error"?: string | null,"id"?: string,"provider_id"?: string | null,"rushee_id"?: string,"send_key"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["email_status"],"to_email"?: string,"unsure_since"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "email_log_cut_id_fkey"
+      columns: ["cut_id"]
+isOneToOne: false
+      referencedRelation: "cuts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "email_log_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "email_log_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: false
+      referencedRelation: "rushees"
       referencedColumns: ["id"]
     }
                   ]
@@ -392,6 +482,11 @@ isOneToOne: false
 "check_in":
 { Args: { "p_code": string,"p_photo_path"?: string }; Returns: boolean
                            },
+"claim_release_emails":
+{ Args: { "p_cut_id": string,"p_limit": number }; Returns: {
+              "id": string,"is_test": boolean,"send_key": string,"to_email": string
+            }[]
+                           },
 "close_cycle":
 { Args: { "p_cycle_id": string }; Returns: {
               "activated_at": string | null,
@@ -455,6 +550,14 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"cut_board":
+{ Args: { "p_cut": number }; Returns: {
+              "attended": (number)[],"rushee_id": string,"score": number,"votes": Json
+            }[]
+                           },
+"cut_status":
+{ Args: { "p_cut": number }; Returns: string
+                           },
 "delete_test_cycle":
 { Args: { "p_cycle_id": string }; Returns: undefined
                            },
@@ -473,6 +576,9 @@ isOneToOne: false
               "rushee_id": string,"total": number
             }[]
                            },
+"finish_release_email":
+{ Args: { "p_error"?: string,"p_id": string,"p_outcome": string,"p_provider_id"?: string }; Returns: undefined
+                           },
 "get_check_in_code":
 { Args: { "p_event_id": string }; Returns: string
                            },
@@ -484,6 +590,9 @@ isOneToOne: false
                            },
 "log_test_cycle_event":
 { Args: { "p_action": string,"p_cycle_id": string,"p_details": Json }; Returns: undefined
+                           },
+"make_cut":
+{ Args: { "p_advance": (string)[],"p_by_hand": (string)[],"p_cut": number,"p_revision": number }; Returns: number
                            },
 "manual_check_in":
 { Args: { "p_event_id": string,"p_rushee_id": string }; Returns: boolean
@@ -525,6 +634,9 @@ isOneToOne: false
               "cycle_id": string,"cycle_name": string,"registration_open": boolean
             }[]
                            },
+"release_cut":
+{ Args: { "p_cut": number,"p_revision": number }; Returns: string
+                           },
 "request_active_access":
 { Args: { "p_full_name": string,"p_preferred_name"?: string }; Returns: {
               "approved_at": string | null,
@@ -543,6 +655,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"retry_release_emails":
+{ Args: { "p_cut_id": string }; Returns: number
+                           },
 "revoke_member":
 { Args: { "p_member_id": string }; Returns: {
               "approved_at": string | null,
@@ -635,6 +750,17 @@ isOneToOne: false
 "set_vote_exception":
 { Args: { "p_event_id": string,"p_on": boolean,"p_rushee_id": string }; Returns: undefined
                            },
+"test_cycle_cut":
+{ Args: { "p_advance": (string)[],"p_by_hand": (string)[],"p_cut": number,"p_cycle_id": string }; Returns: number
+                           },
+"test_cycle_release":
+{ Args: { "p_at": string,"p_cut": number,"p_cycle_id": string }; Returns: string
+                           },
+"test_cycle_scores":
+{ Args: { "p_cut": number,"p_cycle_id": string }; Returns: {
+              "rushee_id": string,"score": number
+            }[]
+                           },
 "undo_check_in":
 { Args: { "p_event_id": string,"p_rushee_id": string }; Returns: string
                            },
@@ -658,7 +784,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","test_persona_kind": "rushee"|"active"|"pending"|"new_user","voting_state": "not_started"|"open"|"closed"
+            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","email_status": "queued"|"sending"|"sent"|"failed"|"skipped","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","test_persona_kind": "rushee"|"active"|"pending"|"new_user","voting_state": "not_started"|"open"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -774,7 +900,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"test_persona_kind": ["rushee", "active", "pending", "new_user"],"voting_state": ["not_started", "open", "closed"]
+            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"email_status": ["queued", "sending", "sent", "failed", "skipped"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"test_persona_kind": ["rushee", "active", "pending", "new_user"],"voting_state": ["not_started", "open", "closed"]
           }
         }
 } as const

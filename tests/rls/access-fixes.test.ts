@@ -302,6 +302,7 @@ describe("event changes", () => {
   it("a deletion is logged", async () => {
     await inRollback(async (db) => {
       const id = await round(db, 4);
+      await db.query("delete from public.check_ins where event_id = $1", [id]); // other suites leave some in the shared cycle
       await actAs(db, admin.id);
       expect((await db.query("delete from public.events where id = $1", [id])).rowCount).toBe(1);
       const rows = await log(db, "event.delete", id);
@@ -329,6 +330,7 @@ describe("event changes", () => {
   it("before voting opens, both are allowed", async () => {
     await inRollback(async (db) => {
       const id = await round(db, 4);
+      await db.query("delete from public.check_ins where event_id = $1", [id]); // other suites leave some in the shared cycle
       await actAs(db, admin.id);
       expect((await db.query("update public.events set vote_budget = 4 where id = $1", [id])).rowCount).toBe(1);
       expect((await db.query("delete from public.events where id = $1", [id])).rowCount).toBe(1);
