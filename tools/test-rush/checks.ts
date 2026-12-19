@@ -198,7 +198,13 @@ export async function runChecks(w: World) {
     const label = Object.values(RELEASED).map((r) => r.label).find((l) => new RegExp(`Your status\\s+${l}`).test(yourPortal.body));
     const db = releases.find((r) => r.rushee_id === seatRushee.rusheeId)?.released_status;
     const changedSince = db && db !== "registered" && new Date(yourPortal.created_at).getTime() < new Date(releases.find((r) => r.rushee_id === seatRushee.rusheeId)?.released_at ?? 0).getTime();
-    check(w, "Your seat", `Your portal's last status (${label ?? "none"}) matches the database (${db ? RELEASED[db as keyof typeof RELEASED].label : "none"})`, Boolean(changedSince) || label === (db ? RELEASED[db as keyof typeof RELEASED].label : undefined));
+    const dbLabel = db ? RELEASED[db as keyof typeof RELEASED].label : "none";
+    check(
+      w,
+      "Your seat",
+      changedSince ? `Your portal last showed "${label ?? "none"}", before a release changed it to "${dbLabel}"` : `Your portal's last status (${label ?? "none"}) matches the database (${dbLabel})`,
+      Boolean(changedSince) || label === dbLabel,
+    );
   }
   // The portal statuses the bots saw after each release.
   for (const n of [1, 2] as const) {

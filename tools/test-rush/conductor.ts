@@ -101,12 +101,19 @@ async function part(w: World, b: Bot, o: Part): Promise<"you" | "bot" | "missed"
       ledger.seatLeft.push(`${SEAT_LABEL[seat]}: you left the seat before "${label}", so its bot did it`);
       await say(w, `You left the ${seat} seat. Its bot takes over.`);
     }
+    // The bot steps aside if you hold the seat now, or held it at any time while it waited:
+    // you may have done the part and left again.
+    const since = Date.now();
     let yielded = false;
     await o.bot(() => {
-      if (seat && holds(w, seat)) yielded = true;
+      if (seat && (holds(w, seat) || w.seatLog.some((x) => x.seat === seat && x.at >= since))) yielded = true;
       return !yielded;
     });
     if (!yielded) return record("bot");
+    if (seat && !holds(w, seat) && (await o.done())) {
+      ledger.youDid.push(o.youDid);
+      return record("you");
+    }
   }
 }
 
