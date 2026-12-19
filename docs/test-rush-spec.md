@@ -43,3 +43,20 @@ Before handing it over:
 - Run it in fast pace three times, with an empty seat standing in for me each time: once as admin, once as active, once as a rushee. Fix only the test tool.
 - Prove the checks work by breaking a rule on purpose in a throwaway copy and confirming the run fails.
 - Then stop and show me the app problems it found, and how to start a run from each seat.
+
+---
+
+## Progress (Dec 19, 2026)
+
+Kept up to date as work lands. Check `git log` on the test-rush-wip branch too.
+
+Done before Dec 19: everything under "Starting a run", "The admin bot", "Pace and control", "Bots" and "Checks", except the items below. Earlier full runs (Dec 18, 200/78, fast, empty seat): admin failed, active failed, rushee passed. A rule-break proof run failed as it should.
+
+To do, in order:
+1. Seat switching. The report showed only the last seat. Leaving a seat mid-stage left nobody to play it and logged a false "missed". Stopping a run needed the admin seat. Fix: seat history, the seat's bot takes over what is left when you leave, Stop on the bar.
+2. Check the Rushee and Active view buttons on a run's cycle ("no account for that view" after a run ended).
+3. Snooping rushees try on their phones too.
+4. More CLAUDE.md rules as checks: storage privacy, non-UCLA sign-in refused, actives see the active cycle only.
+5. Short runs (30/15) until clean, then three full fast runs with an empty seat (admin, active, rushee), then a rule break in a throwaway copy, then the summary.
+
+Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.
