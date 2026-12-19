@@ -17,6 +17,17 @@ export class Stopped extends Error {
   }
 }
 
+// Day by day: Next day was pressed while the day was being played. What is left of the day
+// stops, and the run moves on.
+export class DayOver extends Error {
+  constructor() {
+    super("Next day was pressed");
+  }
+}
+
+// Errors that end a part of the run on purpose, not crashes.
+export const isEnd = (e: unknown) => e instanceof Stopped || e instanceof DayOver;
+
 // ---------------------------------------------------------------------------
 // Timing
 // ---------------------------------------------------------------------------
@@ -74,6 +85,29 @@ export type RunRow = {
   paused: boolean;
   next_count: number;
   stop_requested: boolean;
+  mode: "whole" | "days";
+  day_seat: Seat | null;
+  day_state: string | null;
+  day_index: number;
+  run_today_count: number;
+  next_day_count: number;
+};
+
+const RUN_COLUMNS = "id, seat, empty_seat, path, pace, paused, next_count, stop_requested, mode, day_seat, day_state, day_index, run_today_count, next_day_count";
+
+// One day of a day by day run, as the report lists it.
+export type DayRecord = {
+  index: number;
+  date: string;
+  label: string;
+  rounds: number[];
+  seat: Seat | null;
+  played: boolean;
+  startedAt?: number;
+  endedAt?: number;
+  note?: string;
+  // What happened when Run today was pressed again on a played day.
+  repeats?: { at: number; added: Record<string, number> }[];
 };
 
 export type World = {
@@ -104,6 +138,12 @@ export type World = {
   stage: string;
   seatLog: { seat: Seat; empty: boolean; at: number; stage: string }[];
   newSession: (label: string) => Session;
+  // Day by day only. The clock for each stage, the next_day_count the day started at, and
+  // every day so far. `played` is every round whose event was played, in either mode.
+  dayClock?: (stage: string) => string;
+  dayEpoch?: number;
+  days?: DayRecord[];
+  played: Set<number>;
 };
 
 export const rusheeBots = (w: World) => w.bots.filter((b) => b.person.role === "rushee");
@@ -150,12 +190,20 @@ export async function refresh(w: World) {
   await lastRead.p;
   if (gone) throw new Stopped();
   if (w.run.stop_requested) throw new Stopped();
+  if (w.dayEpoch !== undefined && w.run.next_day_count !== w.dayEpoch) throw new DayOver();
+}
+
+// The run row as it is right now, for the day loop.
+export async function readNow(w: World) {
+  lastRead = { at: Date.now(), p: readRun(w).catch(() => {}) };
+  await lastRead.p;
+  if (gone || w.run.stop_requested) throw new Stopped();
 }
 
 // The run row was deleted: the run cannot go on. A read that fails keeps the last state.
 let gone = false;
 async function readRun(w: World) {
-  const { data, error } = await w.svc.from("test_runs").select("id, seat, empty_seat, path, pace, paused, next_count, stop_requested").eq("id", w.run.id).maybeSingle();
+  const { data, error } = await w.svc.from("test_runs").select(RUN_COLUMNS).eq("id", w.run.id).maybeSingle();
   if (error) return;
   if (!data) {
     gone = true;
@@ -236,10 +284,11 @@ export type PersonResult = "done" | "left" | "timeout";
 export async function waitForPerson(w: World, seat: Seat, todo: string | (() => string), ms: number, done: () => Promise<boolean>): Promise<PersonResult> {
   if (!holds(w, seat)) return "left";
   const start = w.run.next_count;
+  // No deadline (Infinity): the run waits as long as it takes. The admin seat, day by day.
   const until = runTime() + ms;
   const text = () => (typeof todo === "string" ? todo : todo());
   let shown = text();
-  const show = () => status(w, { todo: (shown = text()), deadline: w.run.pace === "step" ? null : new Date(Date.now() + Math.max(0, until - runTime())).toISOString() });
+  const show = () => status(w, { todo: (shown = text()), deadline: w.run.pace === "step" || !isFinite(ms) ? null : new Date(Date.now() + Math.max(0, until - runTime())).toISOString() });
   await show();
   let wasPaused = false;
   try {

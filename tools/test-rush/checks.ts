@@ -2,7 +2,9 @@
 // service role reads here only to compare. It never acts.
 import { RELEASED } from "@/lib/status";
 import { savedBallot, totalShownFor } from "./bots/active";
+import { notes } from "./bots/notes";
 import { ledger } from "./conductor";
+import { checkDays } from "./days";
 import { activeBots, check, problem, rusheeBots, seatBot, type Bot, type World } from "./world";
 
 type Vote = { event_id: string; voter_member_id: string; rushee_id: string; count: number };
@@ -26,8 +28,13 @@ const same = (a: Record<string, number>, b: Record<string, number>) => {
 
 export async function runChecks(w: World) {
   const svc = w.svc;
+  // Day by day, only what was played is checked: a run can finish on any day.
+  const days = w.run.mode === "days";
+  const playedRound = (r: number) => !days || w.played.has(r);
+  const cutDone = (n: 1 | 2) => !days || ledger.cuts.has(n);
+  const registered = !days || Boolean(w.days?.[0]?.played);
   const events = [...w.events.entries()].sort(([a], [b]) => a - b);
-  const votingEvents = events.filter(([r]) => r <= 3);
+  const votingEvents = events.filter(([r]) => r <= 3 && playedRound(r));
   const eventIds = events.map(([, e]) => e.id);
   const votes = await allRows<Vote>((f, t) => svc.from("votes").select("event_id, voter_member_id, rushee_id, count").in("event_id", eventIds).range(f, t));
   const checkIns = await allRows<{ event_id: string; rushee_id: string; method: string; photo_path: string | null }>((f, t) =>
@@ -95,7 +102,7 @@ export async function runChecks(w: World) {
   }
 
   // ---- Check-ins: the run's record against the database.
-  for (const [round, e] of events) {
+  for (const [round, e] of events.filter(([r]) => playedRound(r))) {
     const recorded = new Set<string>();
     for (const b of rusheeBots(w)) {
       if (b.did.some((d) => d.kind === "check_in" && d.ok && d.data?.round === round)) recorded.add(b.rusheeId!);
@@ -131,7 +138,7 @@ export async function runChecks(w: World) {
   // ---- Cuts: decided from the real votes, ties settled by hand, your path kept.
   const { data: cuts } = await svc.from("cuts").select("id, cut_number, revision, released_at, cut_decisions(rushee_id, advance, by_hand)").eq("cycle_id", w.cycleId);
   const advancedAt = new Map<number, Set<string>>();
-  for (const n of [1, 2] as const) {
+  for (const n of ([1, 2] as const).filter(cutDone)) {
     const c = cuts?.find((x) => x.cut_number === n);
     if (!c) {
       check(w, "Cuts", `Cut ${n} was made`, false);
@@ -183,15 +190,17 @@ export async function runChecks(w: World) {
   const a1 = advancedAt.get(1) ?? new Set();
   const a2 = advancedAt.get(2) ?? new Set();
   let wrongStatus = 0;
+  const c1 = cuts?.some((c) => c.cut_number === 1 && c.released_at);
+  const c2 = cuts?.some((c) => c.cut_number === 2 && c.released_at);
   for (const id of ledger.registered) {
-    const want = !a1.has(id) ? "not_moving_forward" : !a2.has(id) ? "not_moving_forward" : "application_open";
+    const want = !c1 ? "registered" : !a1.has(id) ? "not_moving_forward" : !c2 ? "invited_next_round" : !a2.has(id) ? "not_moving_forward" : "application_open";
     const got = releases.find((r) => r.rushee_id === id)?.released_status;
     if (got !== want) {
       wrongStatus++;
       if (wrongStatus <= 3) problem(w, "Release", `${byId.get(id)?.person.fullName ?? id} has status ${got}, expected ${want}`);
     }
   }
-  check(w, "Release", `Every rushee's released status follows both cuts (${ledger.registered.size})`, wrongStatus === 0);
+  check(w, "Release", `Every rushee's released status follows the cuts released so far (${ledger.registered.size})`, wrongStatus === 0);
   // The last status your rushee portal showed is the one in the database.
   const yourPortal = screens.filter((x) => x.view === "rushee" && x.user_id === seatRushee.userId && x.path.startsWith("/portal") && /Your status/.test(x.body)).at(-1);
   if (yourPortal && seatRushee.rusheeId) {
@@ -207,7 +216,7 @@ export async function runChecks(w: World) {
     );
   }
   // The portal statuses the bots saw after each release.
-  for (const n of [1, 2] as const) {
+  for (const n of ([1, 2] as const).filter(cutDone)) {
     const seen = rusheeBots(w).filter((b) => b.saw.some((s) => s.kind === "portal" && s.data?.why === `after release ${n}`)).length;
     const pool = ledger.cuts.get(n)?.pool.length ?? 0;
     check(w, "Release", `Release ${n}: ${seen} rushees opened their portal after the release`, seen > 0 && seen <= pool);
@@ -218,7 +227,7 @@ export async function runChecks(w: World) {
   // Word stems, so "congratulations", "invitation" and "advancing" count as well.
   const DECISION = /\b(moving on|moving forward|not moving|invit\w*|congrat\w*|sorry|unfortunate\w*|advanc\w*|cuts?|reject\w*|bids?|accept\w*|application (is )?open|next (round|event)|select\w*|made it|did not make|not this time|good news|bad news)\b/i;
   const emailOf = new Map(rusheeBots(w).filter((b) => b.rusheeId).map((b) => [b.rusheeId!, b.email]));
-  for (const n of [1, 2] as const) {
+  for (const n of ([1, 2] as const).filter(cutDone)) {
     const mails = ledger.emails.get(n) ?? [];
     const pool = ledger.cuts.get(n)?.pool ?? [];
     const want = new Set(pool.map((id) => emailOf.get(id)));
@@ -250,30 +259,74 @@ export async function runChecks(w: World) {
   const targets = [...cutIds, ...memberIds, ...(strangerMembers ?? []).map((m) => m.id)];
   const audit = await allRows<{ action: string; target_id: string | null }>((f, t) => svc.from("audit_log").select("action, target_id").in("target_id", targets).range(f, t));
   const has = (a: string, n: number) => audit.filter((x) => x.action === a).length >= n;
-  check(w, "Audit log", "Both cuts are in the audit log", has("cut.make", 2));
-  check(w, "Audit log", "Both releases are in the audit log", has("cut.release", 2));
+  const cutsMade = ([1, 2] as const).filter((n) => cutDone(n)).length;
+  if (cutsMade) {
+    check(w, "Audit log", `${cutsMade === 2 ? "Both cuts are" : "The cut is"} in the audit log`, has("cut.make", cutsMade));
+    check(w, "Audit log", `${cutsMade === 2 ? "Both releases are" : "The release is"} in the audit log`, has("cut.release", cutsMade));
+  }
   const approvals = activeBots(w).filter((b) => b.memberId).length;
-  check(w, "Audit log", "Approvals and revokes are in the audit log", has("member.approve", Math.min(1, approvals)) && has("member.revoke", 1));
+  if (registered) check(w, "Audit log", "Approvals and revokes are in the audit log", has("member.approve", Math.min(1, approvals)) && has("member.revoke", 1));
 
   // ---- Pending members saw nothing.
   const probes = w.bots.flatMap((b) => b.saw.filter((s) => s.kind === "pending_probe"));
-  check(w, "Members", `${probes.length} pending or revoked members saw no rushee data`, probes.length > 0 && probes.every((p) => (p.data!.leaks as string[]).length === 0));
+  if (registered) check(w, "Members", `${probes.length} pending or revoked members saw no rushee data`, probes.length > 0 && probes.every((p) => (p.data!.leaks as string[]).length === 0));
 
   // ---- Actives see the active cycle only.
   const scopes = w.bots.flatMap((b) => b.saw.filter((s) => s.kind === "cycle_scope"));
-  check(w, "Active access", `${scopes.length} active looks found nothing from another cycle`, scopes.length > 0 && scopes.every((s) => (s.data!.leaks as string[]).length === 0));
+  if (votingEvents.length) check(w, "Active access", `${scopes.length} active looks found nothing from another cycle`, scopes.length > 0 && scopes.every((s) => (s.data!.leaks as string[]).length === 0));
   const snoops = rusheeBots(w).flatMap((b) => b.saw.filter((s) => s.kind === "snoop"));
-  check(w, "Rushee access", `${snoops.length} snooping rushees tried every screen on their phones`, snoops.length > 0);
+  if (cutsMade) check(w, "Rushee access", `${snoops.length} snooping rushees tried every screen on their phones`, snoops.length > 0);
 
   // ---- Rushee access, from every snapshot.
   const snaps = rusheeBots(w).flatMap((b) => b.saw.filter((s) => s.kind === "probe"));
-  check(w, "Rushee access", `${snaps.length} rushee snapshots found nothing a rushee may not read`, snaps.length > 0 && snaps.every((s) => (s.data!.leaks as string[]).length === 0));
+  if (snaps.length || !days) check(w, "Rushee access", `${snaps.length} rushee snapshots found nothing a rushee may not read, comments included`, snaps.length > 0 && snaps.every((s) => (s.data!.leaks as string[]).length === 0));
 
   // ---- Check-in takes under 30 seconds on a phone, from tapping Check in to "You're checked in".
   const phone = w.metrics.samples.filter((x) => x.label === "phone check in" && x.ok).map((x) => x.ms);
-  check(w, "Check-in", `Phone check-in under 30 seconds (${phone.length} on phones, slowest ${Math.round(Math.max(0, ...phone))} ms)`, phone.length > 0 && Math.max(...phone) < 30_000);
+  if (!days || [1, 2, 3, 4].some((r) => w.played.has(r))) {
+    check(w, "Check-in", `Phone check-in under 30 seconds (${phone.length} on phones, slowest ${Math.round(Math.max(0, ...phone))} ms)`, phone.length > 0 && Math.max(...phone) < 30_000);
+  }
 
+  await checkNotes(w);
+  if (days) checkDays(w);
   await checkScreens(w);
+}
+
+// ---------------------------------------------------------------------------
+// Notes: every comment a bot wrote, edited or deleted, against the database.
+// ---------------------------------------------------------------------------
+
+async function checkNotes(w: World) {
+  const { data: rushees } = await w.svc.from("rushees").select("id").eq("cycle_id", w.cycleId);
+  const ids = (rushees ?? []).map((r) => r.id);
+  if (!ids.length) return;
+  const rows = await allRows<{ id: string; rushee_id: string; author_member_id: string; event_id: string | null; body: string; deleted_at: string | null; edited_at: string | null }>((f, t) =>
+    w.svc.from("comments").select("id, rushee_id, author_member_id, event_id, body, deleted_at, edited_at").in("rushee_id", ids).range(f, t),
+  );
+  if (!rows.length && !notes.length) return;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  let wrong = 0;
+  for (const n of notes) {
+    const r = n.id ? byId.get(n.id) : undefined;
+    const want = w.events.get(n.round)?.id;
+    const ok = Boolean(r && r.body === n.body && r.author_member_id === n.memberId && r.rushee_id === n.rusheeId && Boolean(r.deleted_at) === Boolean(n.deleted) && r.event_id === want && Boolean(r.edited_at) === Boolean(n.edited));
+    if (!ok) {
+      wrong++;
+      if (wrong <= 3) problem(w, "Notes", `A note by ${n.by} differs from the database`, { recorded: n, database: r ?? null });
+    }
+  }
+  const live = notes.filter((n) => !n.deleted).length;
+  check(w, "Notes", `${notes.length} notes the bots wrote (${live} kept, ${notes.filter((n) => n.edited).length} edited, ${notes.length - live} deleted) match the database, tagged to their event`, wrong === 0);
+  // Every comment in the database is one a bot recorded, or yours.
+  const you = seatBot(w, "active").memberId;
+  const known = new Set(notes.map((n) => n.id));
+  const yours = rows.filter((r) => r.author_member_id === you && !known.has(r.id));
+  const stray = rows.filter((r) => !known.has(r.id) && r.author_member_id !== you);
+  check(w, "Notes", `No comment in the database that nobody wrote (${stray.length})`, stray.length === 0);
+  if (yours.length) {
+    const tagged = yours.filter((r) => r.event_id).length;
+    check(w, "Your seat", `Your ${yours.length} notes as the active seat are in the database under your name, ${tagged} tagged to an event`, true);
+  }
 }
 
 // ---------------------------------------------------------------------------

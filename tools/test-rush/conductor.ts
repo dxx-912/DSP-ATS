@@ -13,7 +13,7 @@ import { unit } from "./plan";
 import { compare, snapshot, type Snapshot } from "./probe";
 import { inBatches } from "./setup";
 import {
-  Stopped, activeBots, check, did, gate, holds, problem, runTime, rusheeBots, seatBot, status, wait, waitForPerson, waitUntil, type Bot, type World,
+  Stopped, activeBots, check, did, gate, holds, isEnd, problem, runTime, rusheeBots, seatBot, status, wait, waitForPerson, waitUntil, type Bot, type World,
 } from "./world";
 
 const la = (wall: string) => fromLocalInput(wall)!;
@@ -58,13 +58,13 @@ export const ledger: Ledger = {
 
 // A seat is played by its bot unless you hold it. The admin bot is a separate admin and
 // is always there.
-const botPlays = (w: World, b: Bot) => !(b.person.key && w.run.seat !== "admin" && b.person.key === `you-${w.run.seat}`);
-const playing = (w: World, bots: Bot[]) => bots.filter((b) => botPlays(w, b));
+export const botPlays = (w: World, b: Bot) => !(b.person.key && w.run.seat !== "admin" && b.person.key === `you-${w.run.seat}`);
+export const playing = (w: World, bots: Bot[]) => bots.filter((b) => botPlays(w, b));
 
 export const seatOf = (b: Bot): Exclude<Seat, "admin"> | null =>
   b.person.key === SEAT_PERSONA.rushee ? "rushee" : b.person.key === SEAT_PERSONA.active ? "active" : null;
 
-type Part = {
+export type Part = {
   // What it is, for the checks: register, access, checkin:1, vote:2 ...
   key: string;
   todo: string | (() => string);
@@ -80,7 +80,7 @@ type Part = {
 // One persona's part in a stage. Its bot plays it unless you hold its seat. If you leave
 // the seat before doing it, the bot does it. If you take the seat before the bot acted, the
 // bot steps aside and the run waits for you.
-async function part(w: World, b: Bot, o: Part): Promise<"you" | "bot" | "missed"> {
+export async function part(w: World, b: Bot, o: Part): Promise<"you" | "bot" | "missed"> {
   const seat = seatOf(b);
   const record = (by: "you" | "bot" | "missed") => {
     if (seat) ledger.parts.push({ key: o.key, seat, by, at: Date.now() });
@@ -117,26 +117,27 @@ async function part(w: World, b: Bot, o: Part): Promise<"you" | "bot" | "missed"
   }
 }
 
-async function guarded<T>(w: World, label: string, fn: () => Promise<T>): Promise<T | undefined> {
+export async function guarded<T>(w: World, label: string, fn: () => Promise<T>): Promise<T | undefined> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof Stopped) throw e;
+    if (isEnd(e)) throw e;
     problem(w, "Errors", `${label} crashed`, e instanceof Error ? `${e.message}\n${e.stack?.split("\n").slice(1, 4).join("\n")}` : String(e));
     return undefined;
   }
 }
 
-async function all(w: World, tasks: Promise<unknown>[]) {
+export async function all(w: World, tasks: Promise<unknown>[]) {
   const r = await Promise.allSettled(tasks);
-  const stop = r.find((x) => x.status === "rejected" && x.reason instanceof Stopped);
+  const stop = r.find((x) => x.status === "rejected" && x.reason instanceof Stopped) ?? r.find((x) => x.status === "rejected" && isEnd(x.reason));
   if (stop) throw (stop as PromiseRejectedResult).reason;
   for (const x of r) if (x.status === "rejected") problem(w, "Errors", "A bot task crashed", String((x as PromiseRejectedResult).reason));
 }
 
-async function setStage(w: World, stage: Stage) {
+// Moves the test cycle to a stage and its clock. Day by day, the day decides the clock.
+export async function setStage(w: World, stage: Stage) {
   const { data } = await w.svc.from("cycles").select("test_config").eq("id", w.cycleId).single();
-  const config = { ...((data?.test_config as Record<string, unknown>) ?? {}), stage, now: la(STAGE_INFO[stage].now) };
+  const config = { ...((data?.test_config as Record<string, unknown>) ?? {}), stage, now: w.dayClock?.(stage) ?? la(STAGE_INFO[stage].now) };
   const { error } = await w.svc.from("cycles").update({ test_config: config }).eq("id", w.cycleId);
   if (error) throw new Error(`clock: ${error.message}`);
   w.acted.clear();
@@ -148,26 +149,28 @@ async function setStage(w: World, stage: Stage) {
 }
 
 const clock = () => new Date().toLocaleTimeString("en-US", { hour12: false });
-const say = (w: World, happening: string) => {
+export const say = (w: World, happening: string) => {
   console.log(`   ${clock()} ${happening}`);
   return status(w, { happening });
 };
 
 // An admin step. With you in the admin seat it waits for you, up to a deadline, then the
-// admin bot does it. Returns who did it.
-async function adminStep(w: World, todo: string, done: () => Promise<boolean>, act: () => Promise<unknown>, ms = w.timing.adminStep): Promise<"you" | "bot"> {
+// admin bot does it. Day by day there is no deadline: nothing happens until you do it.
+// Returns who did it.
+export async function adminStep(w: World, todo: string | (() => string), done: () => Promise<boolean>, act: () => Promise<unknown>, ms = w.timing.adminStep): Promise<"you" | "bot"> {
   if (holds(w, "admin")) {
-    const you = await waitForPerson(w, "admin", todo, ms, done);
+    const you = await waitForPerson(w, "admin", todo, w.run.mode === "days" ? Infinity : ms, done);
+    const label = typeof todo === "string" ? todo : todo();
     if (you === "done" || (await done())) {
-      ledger.youDid.push(todo);
+      ledger.youDid.push(label);
       return "you";
     }
     if (you === "left") {
-      ledger.seatLeft.push(`Admin: you left the seat before "${todo}", so the admin bot did it`);
-      await say(w, `You left the admin seat, so the admin bot does "${todo}".`);
+      ledger.seatLeft.push(`Admin: you left the seat before "${label}", so the admin bot did it`);
+      await say(w, `You left the admin seat, so the admin bot does "${label}".`);
     } else {
-      ledger.seatMissed.push(`Admin: ${todo}`);
-      await say(w, `You did not get to "${todo}", so the admin bot did it.`);
+      ledger.seatMissed.push(`Admin: ${label}`);
+      await say(w, `You did not get to "${label}", so the admin bot did it.`);
     }
   } else {
     await wait(w, w.timing.think);
@@ -177,7 +180,7 @@ async function adminStep(w: World, todo: string, done: () => Promise<boolean>, a
 }
 
 let codeCache: { eventId: string; code: string; at: number } | null = null;
-function sign(w: World, eventId: string): R.Sign {
+export function sign(w: World, eventId: string): R.Sign {
   return async (fresh = false) => {
     if (!fresh && codeCache?.eventId === eventId && Date.now() - codeCache.at < 1_500) return codeCache.code;
     const code = (await A.readCode(w, eventId)) ?? "";
@@ -186,7 +189,7 @@ function sign(w: World, eventId: string): R.Sign {
   };
 }
 
-async function seatRushee(w: World) {
+export async function seatRushee(w: World) {
   const b = seatBot(w, "rushee");
   if (!b.rusheeId) await R.loadRusheeId(b).catch(() => undefined);
   if (!b.rusheeId) {
@@ -200,7 +203,7 @@ async function seatRushee(w: World) {
 // Registration
 // ---------------------------------------------------------------------------
 
-async function registration(w: World) {
+export async function registration(w: World) {
   await setStage(w, "registration");
   await gate(w, "registration opens");
   await adminStep(w, "Open registration on the Cycle screen", () => A.registrationOpen(w), () => A.setRegistration(w, true), w.timing.adminStep / 2);
@@ -269,7 +272,7 @@ async function registration(w: World) {
   const strangerNames = strangers.map((b) => b.person.fullName).join(" and ");
   const who = await adminStep(
     w,
-    `Approve the actives on the Members screen. Revoke ${strangerNames}, who are not in the chapter.`,
+    `Approve the actives on the Members screen. Deny ${strangerNames}, who are not in the chapter.`,
     async () => (await pendingNow()).length === 0,
     async () => {
       const pending = await pendingNow();
@@ -305,30 +308,26 @@ async function registration(w: World) {
 // A live event
 // ---------------------------------------------------------------------------
 
-const ROUND_STAGE: Record<number, Stage> = { 1: "round1", 2: "round2", 3: "round3", 4: "aftermath" };
+export const ROUND_STAGE: Record<number, Stage> = { 1: "round1", 2: "round2", 3: "round3", 4: "aftermath" };
 
-async function liveEvent(w: World, round: number) {
+// Arrivals at an event, from when check-in opens: on time, late after the code changes,
+// wrong codes, no selfie, double taps, dropped signal, the door, people who are not
+// invited, and a door mistake an admin undoes. Your rushee seat is one of the arrivals.
+// Day by day with you as admin, the bots never act as an admin: no code change and no undo,
+// and nobody arrives after you close check-in.
+export function checkInTasks(w: World, round: number, t0: number, L: number, code: R.Sign): Promise<unknown>[] {
   const event = w.events.get(round)!;
-  await setStage(w, ROUND_STAGE[round]);
-  await gate(w, `${event.name} opens`);
-  const voting = round <= 3;
   const invited = ledger.invited.get(round) ?? new Set<string>();
-
-  await adminStep(w, `Open check-in for ${event.name} on the Check-in screen`, async () => (await A.eventState(w, event.id)).checkin_open, () => A.setCheckIn(w, event.id, true), w.timing.adminStep / 2);
-  const code = sign(w, event.id);
-  w.doorCode.set(round, await code(true));
-  const L = w.timing.live(round);
-  const t0 = runTime();
   const at = (f: number) => waitUntil(w, t0 + L * f);
-  await say(w, `${event.name} is live. Check-in is open with code ${w.doorCode.get(round)}.`);
-
+  const youAdmin = w.run.mode === "days" && holds(w, "admin");
+  const stillOpen = async () => !youAdmin || (await A.eventState(w, event.id)).checkin_open;
+  const tasks: Promise<unknown>[] = [];
   const rushees = rusheeBots(w).filter((b) => b.rusheeId);
   const coming = rushees.filter((b) => {
     const a = b.person.rushee!.attendance;
     return invited.has(b.rusheeId!) && a !== "no_show" && !(a === "misses_r1" && round === 1);
   });
   const doorActive = w.bots.find((b) => b.person.active?.door && b.person.browser && b.memberId) ?? w.bots.find((b) => b.person.active?.door && b.memberId);
-  const tasks: Promise<unknown>[] = [];
 
   // Arrivals. Late ones come after the code changes. Your rushee seat is one of them.
   for (const b of coming) {
@@ -344,6 +343,7 @@ async function liveEvent(w: World, round: number) {
       bot: async (mine) => {
         await at(f);
         if (!mine()) return;
+        if (!(await stillOpen())) return void did(w, b, "missed_check_in", true, { round, why: "check-in closed" });
         // Their phone does not work, so the door checks them in by name.
         if (b.person.rushee!.quirks.includes("door") && doorActive) {
           await Door.checkInByName(w, doorActive, event.id, event.name, { id: b.rusheeId!, name: b.person.fullName }, "ok");
@@ -360,6 +360,7 @@ async function liveEvent(w: World, round: number) {
   for (const b of outsiders.filter((x, i) => i < 3 || x.person.browser)) {
     tasks.push(guarded(w, `${b.person.fullName} trying ${event.name}`, async () => {
       await at(0.3 + 0.2 * unit(w.seed, "out", round, b.person.sort));
+      if (!(await stillOpen())) return;
       await R.checkIn(w, b, round, code, { invited: false });
     }));
   }
@@ -367,11 +368,12 @@ async function liveEvent(w: World, round: number) {
     const b = outsiders[0];
     tasks.push(guarded(w, "door refusal", async () => {
       await at(0.35);
+      if (!(await stillOpen())) return;
       await Door.checkInByName(w, doorActive, event.id, event.name, { id: b.rusheeId!, name: b.person.fullName }, "refused");
     }));
   }
   // The door checks in someone by mistake, and an admin undoes it before voting opens.
-  if (round === 1 && doorActive) {
+  if (round === 1 && doorActive && !youAdmin) {
     const wrong = rushees.find((b) => b.person.rushee!.attendance === "no_show" && botPlays(w, b));
     if (wrong) {
       tasks.push(guarded(w, "door mistake", async () => {
@@ -391,11 +393,6 @@ async function liveEvent(w: World, round: number) {
     await say(w, `The admin changed the code to ${w.doorCode.get(round)}. Late rushees use the new one.`);
   }));
 
-  // Voting.
-  let votingTasks: Promise<unknown> = Promise.resolve();
-  if (voting) {
-    votingTasks = runVoting(w, round, t0, L);
-  }
   // Profile edits close when Round 3 starts.
   if (round === 3) {
     for (const b of rushees.filter((x) => x.person.rushee!.quirks.includes("edits_profile") && botPlays(w, x))) {
@@ -405,29 +402,63 @@ async function liveEvent(w: World, round: number) {
       }));
     }
   }
+  return tasks;
+}
 
+async function liveEvent(w: World, round: number) {
+  const event = w.events.get(round)!;
+  await setStage(w, ROUND_STAGE[round]);
+  await gate(w, `${event.name} opens`);
+  const voting = round <= 3;
+
+  await adminStep(w, `Open check-in for ${event.name} on the Check-in screen`, async () => (await A.eventState(w, event.id)).checkin_open, () => A.setCheckIn(w, event.id, true), w.timing.adminStep / 2);
+  const code = sign(w, event.id);
+  w.doorCode.set(round, await code(true));
+  const L = w.timing.live(round);
+  const t0 = runTime();
+  const at = (f: number) => waitUntil(w, t0 + L * f);
+  await say(w, `${event.name} is live. Check-in is open with code ${w.doorCode.get(round)}.`);
+
+  const tasks = checkInTasks(w, round, t0, L, code);
+
+  // Voting.
+  let votingTasks: Promise<unknown> = Promise.resolve();
+  if (voting) {
+    votingTasks = runVoting(w, round, t0, L);
+  }
   tasks.push(at(1));
   await all(w, tasks);
   await gate(w, `close check-in for ${event.name}`);
   await adminStep(w, `Close check-in for ${event.name}`, async () => !(await A.eventState(w, event.id)).checkin_open, () => A.setCheckIn(w, event.id, false), w.timing.adminStep / 2);
   await votingTasks;
 
+  w.played.add(round);
   const { count } = await w.svc.from("check_ins").select("rushee_id", { count: "exact", head: true }).eq("event_id", event.id);
   await say(w, `${event.name} is over. ${count} checked in.`);
 }
+
+// How long until the bots are done, for the admin seat's to-do.
+export const botsLeft = (w: World, until: number) => {
+  const s = Math.round((until - runTime()) / 1000);
+  return s > 0 ? `The bots are done in about ${s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`}.` : "The bots are done.";
+};
 
 // ---------------------------------------------------------------------------
 // Voting
 // ---------------------------------------------------------------------------
 
-async function runVoting(w: World, round: number, t0: number, L: number) {
+// Opens voting at `openAt` of the event (a quarter of the way in, or right away day by day),
+// the actives vote in their styles, and voting closes. Day by day with you as admin, you
+// close it whenever you like, and votes that come after are refused like any late vote.
+export async function runVoting(w: World, round: number, t0: number, L: number, { openAt = 0.25 } = {}) {
   const event = w.events.get(round)!;
   const ev = { id: event.id, round, name: event.name };
   const at = (f: number) => waitUntil(w, t0 + L * f);
   const { data: e } = await w.svc.from("events").select("vote_budget").eq("id", event.id).single();
   const budget = e?.vote_budget ?? 3;
-  await at(0.25);
+  await at(openAt);
   await gate(w, `open voting for ${event.name}`);
+  const youAdmin = w.run.mode === "days" && holds(w, "admin");
   await adminStep(w, `Open voting for ${event.name} on the Rounds screen`, async () => (await A.eventState(w, event.id)).voting_state !== "not_started", () => A.openVoting(w, event.id), w.timing.adminStep / 2);
   const opened = runTime();
   ledger.votingOpen.set(round, { from: Date.now() - 1_000 });
@@ -436,7 +467,7 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
   await say(w, `Voting is open for ${event.name}.`);
 
   // An admin exception: someone who did not check in can still get votes.
-  if (round === 2) {
+  if (round === 2 && !youAdmin) {
     const x = rusheeBots(w).find((b) => b.rusheeId && b.person.rushee!.attendance === "no_show" && !b.person.key);
     if (x && (await A.setException(w, event.id, x.rusheeId!))) ledger.exceptions.push({ round, rusheeId: x.rusheeId! });
   }
@@ -561,10 +592,12 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
     }));
   }
 
-  await waitUntil(w, closeAt);
-  if (yours) await yours;
+  if (!youAdmin) {
+    await waitUntil(w, closeAt);
+    if (yours) await yours;
+  }
   await gate(w, `close voting for ${event.name}`);
-  await adminStep(w, `Close voting for ${event.name}`, async () => (await A.eventState(w, event.id)).voting_state === "closed", () => A.closeVoting(w, event.id), w.timing.adminStep / 2);
+  await adminStep(w, youAdmin ? () => `Close voting for ${event.name} on the Rounds screen when you are ready. ${botsLeft(w, closeAt)}` : `Close voting for ${event.name}`, async () => (await A.eventState(w, event.id)).voting_state === "closed", () => A.closeVoting(w, event.id), w.timing.adminStep / 2);
   ledger.votingOpen.get(round)!.to = Date.now() + 1_000;
   await all(w, tasks);
 
@@ -599,7 +632,7 @@ async function snapshots(w: World, label: string) {
   return out;
 }
 
-async function cut(w: World, n: 1 | 2) {
+export async function cut(w: World, n: 1 | 2) {
   await setStage(w, n === 1 ? "cut1" : "cut2");
   await gate(w, `Cut ${n}`);
   await say(w, `Before Cut ${n}, every rushee records everything they can reach.`);
@@ -612,10 +645,15 @@ async function cut(w: World, n: 1 | 2) {
     const c = await A.getCut(w, n);
     return Boolean(c && c.revision > 0 && c.cut_decisions.length > 0);
   };
-  const forceNote = force.size ? ` Your rushee seat ${[...force.values()][0].advance ? "advances" : "is cut"} by your chosen path.` : "";
+  // Name the seat's rushee as registered (you may have typed another name than the bot's),
+  // so an admin knows who to keep in or leave out by hand.
+  const { data: named } = await w.svc.from("profiles").select("full_name").eq("user_id", seat.userId).maybeSingle();
+  const seatName = named?.full_name ?? seat.person.fullName;
+  const forceNote = force.size ? ` Your rushee seat, ${seatName}, ${[...force.values()][0].advance ? "advances" : "is cut"} by your chosen path.` : "";
+  const waitNote = w.run.mode === "days" ? " Do not release it yet: the bar says when." : "";
   const by = await adminStep(
     w,
-    `Make Cut ${n} on the Cuts screen: set the cutoff, settle any tie by hand, then confirm.${forceNote}`,
+    `Make Cut ${n} on the Cuts screen: set the cutoff, settle any tie by hand, then confirm.${forceNote}${waitNote}`,
     saved,
     async () => {
       if (!plan) return;
@@ -629,6 +667,12 @@ async function cut(w: World, n: 1 | 2) {
   const snoops = playing(w, rusheeBots(w)).filter((b) => b.person.browser && b.rusheeId && b.person.rushee!.quirks.includes("snoop"));
   for (const b of snoops) await guarded(w, `${b.person.fullName} snooping`, () => R.snoopOnPhone(w, b, rusheeBots(w).find((x) => x.rusheeId && x !== b)?.rusheeId));
   const after = await snapshots(w, `after Cut ${n}, before release`);
+  // Day by day, you may have released already. Then the snapshots cannot be compared.
+  if ((await A.getCut(w, n))?.released_at) {
+    await say(w, `Cut ${n} was released before every rushee could check, so this check is skipped.`);
+    ledger.cuts.set(n, { by, plan, pool: decided?.cut_decisions.map((d) => d.rushee_id) ?? [], snapshotsCompared: 0, changed: 0 });
+    return;
+  }
   let changed = 0;
   for (const b of playing(w, rusheeBots(w))) {
     const a = before.get(b.userId);
@@ -639,14 +683,16 @@ async function cut(w: World, n: 1 | 2) {
   ledger.cuts.set(n, { by, plan, pool: decided?.cut_decisions.map((d) => d.rushee_id) ?? [], snapshotsCompared: after.size, changed });
 }
 
-async function release(w: World, n: 1 | 2) {
+export async function release(w: World, n: 1 | 2) {
   await setStage(w, n === 1 ? "release1" : "release2");
   await gate(w, `release Cut ${n}`);
   const c0 = await A.getCut(w, n);
   const pool = c0?.cut_decisions.map((d) => d.rushee_id) ?? [];
   const entry = ledger.cuts.get(n);
   if (entry) entry.pool = pool;
-  const since = Date.now() - 1_000;
+  // Emails of earlier releases are removed once read, so a cut released before this step
+  // (day by day, by you) still finds all of its own.
+  const since = c0?.released_at ? 0 : Date.now() - 1_000;
   await adminStep(w, `Release Cut ${n}: review who sees what, then release`, async () => Boolean((await A.getCut(w, n))?.released_at), () => A.releaseCut(w, n));
   const c = await A.getCut(w, n);
   check(w, "Release", `Cut ${n} was released`, Boolean(c?.released_at));

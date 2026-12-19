@@ -1,6 +1,8 @@
 // pnpm test-rush                       serve the app and wait for runs started on the Testing screen
 // pnpm test-rush --seat rushee ...     serve the app and start one run now
 //
+// pnpm test-rush --days ...            start a day by day run now: pick a seat each day
+//
 // Options: --seat admin|active|rushee  --path bid|cut1|cut2|votes  --pace real|fast|step
 //          --seed N  --rushees N  --actives N  --empty-seat  --port 3120  --no-build
 //          --reuse-app  --quick (shorter fast windows, for trying the tool itself)
@@ -16,6 +18,7 @@ import * as phone from "./bots/browser";
 import { runChecks } from "./checks";
 import { Actions, Session } from "./client";
 import { conduct } from "./conductor";
+import { playDays } from "./days";
 import { assertLocal, localStack, type Local } from "./env";
 import { Mailpit } from "./mailpit";
 import { Metrics } from "./metrics";
@@ -38,6 +41,7 @@ const { values: args } = parseArgs({
     "no-build": { type: "boolean", default: false },
     "reuse-app": { type: "boolean", default: false },
     quick: { type: "boolean", default: false },
+    days: { type: "boolean", default: false },
     run: { type: "string" },
     "app-url": { type: "string" },
     label: { type: "string" },
@@ -95,7 +99,9 @@ async function runOne(runId: string, appUrl: string) {
     seatLog: [{ seat: row.seat, empty: row.empty_seat, at: Date.now(), stage: "setup" }],
     bots: [],
     newSession,
+    played: new Set<number>(),
   } as unknown as World;
+  const days = row.mode === "days";
 
   let outcome: "passed" | "failed" | "stopped" | "error" = "error";
   let message: string | undefined;
@@ -109,18 +115,27 @@ async function runOne(runId: string, appUrl: string) {
     w.bots = await makeBots(w);
     await status(w, { status: "running", bots_total: w.bots.length });
     if (w.bots.some((b) => b.person.browser)) await phone.launch();
-    await conduct(w);
+    if (days) await playDays(w, Boolean(args.quick));
+    else await conduct(w);
     await status(w, { status: "checking", stage: "checks", happening: "Comparing what every seat recorded with the database", todo: null, deadline: null });
     await runChecks(w);
     outcome = w.problems.length || w.checks.some((c) => !c.ok) ? "failed" : "passed";
   } catch (e) {
-    if (e instanceof Stopped) outcome = "stopped";
+    if (e instanceof Stopped && days && w.bots.length) {
+      // Day by day, Finish ends the run: every record is compared with the database.
+      await status(w, { status: "checking", day_part: null, happening: "Comparing what every seat recorded with the database", todo: null, deadline: null }).catch(() => {});
+      await runChecks(w).catch((x) => {
+        message = x instanceof Error ? x.message : String(x);
+        console.error("checks:", x);
+      });
+      outcome = message ? "error" : w.problems.length || w.checks.some((c) => !c.ok) ? "failed" : "passed";
+    } else if (e instanceof Stopped) outcome = "stopped";
     else {
       outcome = "error";
       message = e instanceof Error ? e.message : String(e);
       console.error(e);
     }
-    if (w.cycleId && outcome !== "stopped") await runChecks(w).catch((x) => console.error("checks:", x));
+    if (w.cycleId && outcome === "error") await runChecks(w).catch((x) => console.error("checks:", x));
   } finally {
     await phone.close();
   }
@@ -166,17 +181,18 @@ async function main() {
   const svc = service(local);
   const port = Number(args.port);
   const appUrl = `http://localhost:${port}`;
-  const oneRun = Boolean(args.seat);
+  const oneRun = Boolean(args.seat) || args.days;
   let input: ReturnType<typeof runSchema.parse> | null = null;
   if (oneRun) {
     input = runSchema.parse({
-      seat: args.seat as Seat,
+      seat: (args.seat ?? "admin") as Seat,
       path: (args.path ?? RUN_DEFAULTS.path) as RusheePath,
       pace: (args.pace ?? RUN_DEFAULTS.pace) as Pace,
       seed: args.seed ?? RUN_DEFAULTS.seed,
       rushees: args.rushees ?? RUN_DEFAULTS.rushees,
       actives: args.actives ?? RUN_DEFAULTS.actives,
       emptySeat: args["empty-seat"],
+      mode: args.days ? "days" : "whole",
     });
   }
   console.log(`Local Supabase ${local.api}, Mailpit ${local.mailpit}.`);
@@ -205,12 +221,19 @@ async function main() {
     if (input) {
       const { data, error } = await svc
         .from("test_runs")
-        .insert({ seat: input.seat, path: input.path, pace: input.pace, seed: input.seed, rushees: input.rushees, actives: input.actives, empty_seat: input.emptySeat, happening: "Starting" })
+        .insert({
+          seat: input.seat, path: input.path, pace: input.mode === "days" ? "fast" : input.pace, seed: input.seed, rushees: input.rushees, actives: input.actives,
+          empty_seat: input.mode === "days" ? false : input.emptySeat, happening: "Starting", mode: input.mode, day_state: input.mode === "days" ? "pick" : null,
+        })
         .select("id")
         .single();
       if (error) throw new Error(error.message.includes("one_live") || error.code === "23505" ? "A test rush is already running. Stop it on the Testing screen first." : error.message);
-      console.log(`Run ${data.id.slice(0, 8)}: seat ${input.seat}${input.emptySeat ? " (empty)" : ""}, path ${input.path}, pace ${input.pace}.`);
-      if (!input.emptySeat) console.log(`Sign in at ${appUrl}, open Testing, and use the view switch to take your seat.`);
+      if (input.mode === "days") {
+        console.log(`Run ${data.id.slice(0, 8)}: day by day, path ${input.path}. Sign in at ${appUrl}, open Testing, pick your seat with the view switch, then press Run today.`);
+      } else {
+        console.log(`Run ${data.id.slice(0, 8)}: seat ${input.seat}${input.emptySeat ? " (empty)" : ""}, path ${input.path}, pace ${input.pace}.`);
+        if (!input.emptySeat) console.log(`Sign in at ${appUrl}, open Testing, and use the view switch to take your seat.`);
+      }
       code = await child(data.id, appUrl);
     } else {
       console.log(`Listening. Start a run on the Testing screen at ${appUrl}/admin/test-cycles. Ctrl+C to stop.`);

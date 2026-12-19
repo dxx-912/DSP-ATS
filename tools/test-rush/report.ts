@@ -3,12 +3,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PACE_LABEL, PATH_LABEL, SEAT_LABEL } from "@/lib/test-rush/config";
+import { notes } from "./bots/notes";
 import { ledger } from "./conductor";
 import { peakWindow, summarize } from "./metrics";
 import type { World } from "./world";
 
 const STEP_ORDER = [
-  "Setup", "Registration", "Members", "Check-in", "Door", "Voting", "Totals", "Cuts", "Cut before release", "Release", "Emails",
+  "Setup", "Days", "Registration", "Members", "Check-in", "Door", "Notes", "Voting", "Totals", "Cuts", "Cut before release", "Release", "Emails",
   "Rushee access", "Active access", "Accounts", "Aftermath", "Audit log", "Your seat", "Your screens", "Phone screens", "Admin", "Errors",
 ];
 
@@ -32,7 +33,10 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   const seats = w.seatLog.filter((x, i, a) => i === 0 || x.seat !== a[i - 1].seat || x.empty !== a[i - 1].empty);
   const seatRole = seats[0].seat;
   const heldRushee = seats.some((x) => x.seat === "rushee");
-  const seatText = seats
+  const dayMode = w.run.mode === "days";
+  const seatText = dayMode
+    ? `Day by day: ${(w.days ?? []).filter((d) => d.seat).map((d) => `${SEAT_LABEL[d.seat!]} on ${d.label.split(",")[0]}`).join(", ") || "no seat picked"}`
+    : seats
     .map((x, i) => `${SEAT_LABEL[x.seat]}${x.empty ? " (empty: nobody played it, so it counts as a no-show and non-voter)" : ""}${i ? ` from ${x.stage}` : ""}`)
     .join(", then ");
   const L: string[] = [];
@@ -49,7 +53,7 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   p("|---|---|");
   p(`| Your seat | ${seatText} |`);
   p(`| Rushee path | ${heldRushee || w.run.path !== "votes" ? PATH_LABEL[w.run.path] : "Not used"} |`);
-  p(`| Pace | ${PACE_LABEL[w.run.pace]} |`);
+  p(`| Pace | ${dayMode ? "Day by day: Run today and Next day" : PACE_LABEL[w.run.pace]} |`);
   p(`| Seed | ${w.seed} |`);
   p(`| Size | ${w.sizes.rushees} rushees, ${w.sizes.actives} actives, plus 2 strangers and 1 late registrant |`);
   p(`| Bots | ${w.bots.length} personas, ${w.bots.filter((b) => b.person.browser).length} of them on phone sized Chrome, plus the admin bot |`);
@@ -90,6 +94,15 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
 
   p("## Your seat");
   p();
+  if (dayMode) {
+    p("| Day | Seat | Played | Notes |");
+    p("|---|---|---|---|");
+    for (const d of w.days ?? []) {
+      const repeats = d.repeats?.length ? `Run today pressed again ${d.repeats.length} time${d.repeats.length > 1 ? "s" : ""}: ${d.repeats.every((r) => !Object.keys(r.added).length) ? "nothing new" : "something changed"}.` : "";
+      p(`| ${d.index + 1}. ${d.label} | ${d.seat ? SEAT_LABEL[d.seat] : "None"} | ${d.played ? "yes" : d.startedAt ? "partly" : "no"} | ${cell([d.note, repeats].filter(Boolean).join(" ") || "")} |`);
+    }
+    p();
+  }
   if (seats.some((x) => x.empty)) p(`The seat was empty. The run waited for it at each step, up to the deadline, then went on.`);
   if (seats.length > 1) p(`You switched seats ${seats.length - 1} time${seats.length > 2 ? "s" : ""}. The seat you left went back to its bot.`);
   if (ledger.youDid.length) p(`Done in your seat: ${ledger.youDid.join("; ")}.`);
@@ -112,6 +125,7 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   for (const [k, v] of [...kinds].sort()) p(`| ${k.replace(/_/g, " ")} | ${v.ok} | ${v.no} |`);
   p();
   p(`Emails: ${[...ledger.emails].map(([n, m]) => `${m.length} after release ${n}`).join(", ") || "none"}.`);
+  if (notes.length) p(`Notes by the bots: ${notes.length} written, ${notes.filter((n) => n.edited).length} edited, ${notes.filter((n) => n.deleted).length} deleted.`);
   p();
 
   p("## Slowest actions");
@@ -170,7 +184,7 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   const copy = path.join(root, ".test-rush", `report-${new Date(opts.started).toISOString().replace(/[:.]/g, "-")}-${seatRole}.md`);
   writeFileSync(copy, text);
   // Everything every seat did and saw, for digging into a failure.
-  const records = { run: w.run, seats: w.seatLog, parts: ledger.parts, problems: w.problems, checks: w.checks, admin: { did: w.admin.did, saw: w.admin.saw }, bots: w.bots.map((b) => ({ who: b.person.local, name: b.person.fullName, label: b.person.label, rusheeId: b.rusheeId, memberId: b.memberId, did: b.did, saw: b.saw })) };
+  const records = { run: w.run, days: w.days, notes, seats: w.seatLog, parts: ledger.parts, problems: w.problems, checks: w.checks, admin: { did: w.admin.did, saw: w.admin.saw }, bots: w.bots.map((b) => ({ who: b.person.local, name: b.person.fullName, label: b.person.label, rusheeId: b.rusheeId, memberId: b.memberId, did: b.did, saw: b.saw })) };
   writeFileSync(copy.replace(/\.md$/, ".json"), JSON.stringify(records, null, 1));
   return { text, copy };
 }

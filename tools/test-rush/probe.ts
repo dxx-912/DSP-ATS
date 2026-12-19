@@ -8,7 +8,7 @@ import { problem, saw, type Bot, type World } from "./world";
 
 export type Snapshot = Record<string, string>;
 
-const NONE = ["rushee_pipeline", "votes", "vote_ballots", "cuts", "cut_decisions", "email_log", "audit_log", "door_actives", "members", "test_runs", "test_run_screens"] as const;
+const NONE = ["comments", "rushee_pipeline", "votes", "vote_ballots", "cuts", "cut_decisions", "email_log", "audit_log", "door_actives", "members", "test_runs", "test_run_screens"] as const;
 const OWN = { rushees: "user_id", profiles: "user_id", check_ins: "rushee_id", rushee_releases: "rushee_id", test_personas: "user_id" } as const;
 const OTHER = ["cycles", "events", "status_templates"] as const;
 
@@ -89,6 +89,14 @@ async function snapshotOnce(w: World, b: Bot, why: string, last: boolean): Promi
     () => rpc("registration_status", () => db.rpc("registration_status"), false),
     () => rpc("my_test_run", () => db.rpc("my_test_run"), false),
     () => rpc("my_test_context", () => db.rpc("my_test_context"), false),
+    // Comments, on their own profile and someone else's, and the counts.
+    () => rpc("rushee_comments own", () => db.rpc("rushee_comments", { p_rushee_id: b.rusheeId ?? SOMEONE })),
+    () => rpc("rushee_comments other", async () => {
+      const other = w.bots.find((x) => x.person.role === "rushee" && x.rusheeId && x !== b)?.rusheeId ?? SOMEONE;
+      return db.rpc("rushee_comments", { p_rushee_id: other });
+    }),
+    () => rpc("comment_counts", () => db.rpc("comment_counts")),
+    () => rpc("add_comment", () => db.rpc("add_comment", { p_rushee_id: b.rusheeId ?? SOMEONE, p_body: "probe" })),
     ...events.flatMap((e) => [
       () => rpc(`event_tallies ${e.name}`, () => db.rpc("event_tallies", { p_event_id: e.id })),
       () => rpc(`event_participation ${e.name}`, () => db.rpc("event_participation", { p_event_id: e.id })),
