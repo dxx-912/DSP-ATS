@@ -64,5 +64,6 @@ Dec 19: steps 1 to 4 are done. A browser script played the person (.test-rush/sc
 Hand-off runs, Dec 19 (200/78, fast, empty seat). Reports kept in .test-rush/200x78-<seat>-<run>.md:
 - Admin: passed, 121 checks, 21 min. (A first try stopped in Aftermath when OrbStack quit and local Supabase went away.)
 - Active: passed, 118 checks, 15 min.
+- Rushee: passed, 121 checks, 16 min. Its report is docs/test-rush-report.md.
 
 Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.
