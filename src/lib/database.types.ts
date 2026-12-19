@@ -413,14 +413,14 @@ isOneToOne: false
                   ]
                 },"test_runs": {
                   Row: {
-                    "actives": number,"bots_acted": number,"bots_total": number,"created_at": string,"cycle_id": string | null,"deadline": string | null,"empty_seat": boolean,"finished_at": string | null,"happening": string | null,"heartbeat_at": string | null,"id": string,"next_count": number,"pace": string,"path": string,"paused": boolean,"requested_by": string | null,"result_summary": string | null,"rushees": number,"seat": string,"seed": number,"stage": string | null,"status": string,"step": string | null,"stop_requested": boolean,"todo": string | null,"updated_at": string,"waiting_for_next": boolean
+                    "actives": number,"bots_acted": number,"bots_total": number,"created_at": string,"cut_due": string | null,"cycle_id": string | null,"day_index": number,"day_label": string | null,"day_part": string | null,"day_seat": string | null,"day_state": string | null,"days": NonNullable<Json>,"days_total": number,"deadline": string | null,"empty_seat": boolean,"finished_at": string | null,"happening": string | null,"heartbeat_at": string | null,"id": string,"mode": string,"next_count": number,"next_day_count": number,"pace": string,"path": string,"paused": boolean,"requested_by": string | null,"result_summary": string | null,"run_today_count": number,"rushees": number,"seat": string,"seed": number,"stage": string | null,"status": string,"step": string | null,"stop_requested": boolean,"todo": string | null,"updated_at": string,"waiting_for_next": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "actives": number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cycle_id"?: string | null,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"next_count"?: number,"pace": string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"rushees": number,"seat": string,"seed": number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
+                    "actives": number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cut_due"?: string | null,"cycle_id"?: string | null,"day_index"?: number,"day_label"?: string | null,"day_part"?: string | null,"day_seat"?: string | null,"day_state"?: string | null,"days"?: NonNullable<Json>,"days_total"?: number,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"mode"?: string,"next_count"?: number,"next_day_count"?: number,"pace": string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"run_today_count"?: number,"rushees": number,"seat": string,"seed": number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
                   }
                   Update: {
-                    "actives"?: number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cycle_id"?: string | null,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"next_count"?: number,"pace"?: string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"rushees"?: number,"seat"?: string,"seed"?: number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
+                    "actives"?: number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cut_due"?: string | null,"cycle_id"?: string | null,"day_index"?: number,"day_label"?: string | null,"day_part"?: string | null,"day_seat"?: string | null,"day_state"?: string | null,"days"?: NonNullable<Json>,"days_total"?: number,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"mode"?: string,"next_count"?: number,"next_day_count"?: number,"pace"?: string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"run_today_count"?: number,"rushees"?: number,"seat"?: string,"seed"?: number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
                   }
                   Relationships: [
                     {
@@ -699,7 +699,7 @@ isOneToOne: false
                            },
 "my_test_run":
 { Args: Record<PropertyKey, never>; Returns: {
-              "bots_acted": number,"bots_total": number,"cycle_id": string,"deadline": string,"happening": string,"heartbeat_at": string,"id": string,"pace": string,"path": string,"paused": boolean,"result_summary": string,"seat": string,"stage": string,"status": string,"step": string,"todo": string,"waiting_for_next": boolean
+              "bots_acted": number,"bots_total": number,"cut_due": string,"cycle_id": string,"day_index": number,"day_label": string,"day_part": string,"day_seat": string,"day_state": string,"days_total": number,"deadline": string,"happening": string,"heartbeat_at": string,"id": string,"mode": string,"pace": string,"path": string,"paused": boolean,"result_summary": string,"seat": string,"stage": string,"status": string,"step": string,"todo": string,"waiting_for_next": boolean
             }[]
                            },
 "open_voting":
@@ -756,7 +756,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "request_test_run":
-{ Args: { "p_actives": number,"p_empty_seat"?: boolean,"p_pace": string,"p_path": string,"p_rushees": number,"p_seat": string,"p_seed": number }; Returns: string
+{ Args: { "p_actives": number,"p_empty_seat"?: boolean,"p_mode"?: string,"p_pace": string,"p_path": string,"p_rushees": number,"p_seat": string,"p_seed": number }; Returns: string
                            },
 "retry_release_emails":
 { Args: { "p_cut_id": string }; Returns: number

@@ -13,7 +13,9 @@ const VIEWS = [
 ] as const satisfies readonly { view: TestView; label: string; detail: string; icon: typeof Users }[];
 
 // The three ways to see a test cycle. `large` is the Testing page, the default is the banner.
-export function TestViewSwitch({ cycleId, current, large }: { cycleId: string; current: TestView | null; large?: boolean }) {
+// `locked`: a day by day test rush holds this seat for today. The other two are disabled
+// here, and the database refuses them anyway.
+export function TestViewSwitch({ cycleId, current, large, locked }: { cycleId: string; current: TestView | null; large?: boolean; locked?: TestView | null }) {
   const [pending, start] = useTransition();
   const [target, setTarget] = useState<TestView | null>(null);
   const [error, setError] = useState<string>();
@@ -33,13 +35,15 @@ export function TestViewSwitch({ cycleId, current, large }: { cycleId: string; c
         {VIEWS.map(({ view, label, detail, icon: Icon }) => {
           const on = view === current;
           const opening = pending && target === view;
+          const shut = Boolean(locked && locked !== view);
           const ShownIcon = opening ? LoaderCircle : Icon;
           return (
             <button
               key={view}
               type="button"
               aria-pressed={on}
-              disabled={pending}
+              disabled={pending || shut}
+              title={shut ? "Your seat is locked for today. Press Next day to change it." : undefined}
               onClick={() => go(view)}
               className={cx(
                 "flex items-center justify-center rounded-xl border font-semibold transition-colors duration-150 disabled:cursor-default",
@@ -47,7 +51,7 @@ export function TestViewSwitch({ cycleId, current, large }: { cycleId: string; c
                 on
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border-strong bg-surface text-foreground hover:border-primary hover:bg-accent-soft",
-                pending && !opening && "opacity-50",
+                ((pending && !opening) || shut) && "opacity-50",
                 focusRing,
               )}
             >
@@ -63,6 +67,7 @@ export function TestViewSwitch({ cycleId, current, large }: { cycleId: string; c
           );
         })}
       </div>
+      {locked && <p className="mt-1.5 text-xs">Seat locked for today: {VIEWS.find((v) => v.view === locked)?.label}. Press Next day to change it.</p>}
       <ErrorText className="mt-2">{error}</ErrorText>
     </div>
   );

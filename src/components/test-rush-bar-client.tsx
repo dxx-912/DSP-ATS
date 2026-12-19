@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import { Pause, Play, SkipForward, Square } from "lucide-react";
 import { myRunStatus, recordScreen, runCommand } from "@/app/admin/test-cycles/rush-actions";
+import { DayButtons } from "@/components/test-rush-day-buttons";
 import { Button, ErrorText, cx } from "@/components/ui";
-import { SEAT_LABEL, TEST_CHROME_ATTR, type RunStatus } from "@/lib/test-rush/config";
+import { DAY_PARTS, SEAT_LABEL, TEST_CHROME_ATTR, type DayPart, type RunStatus } from "@/lib/test-rush/config";
 
 const POLL_MS = 2_000;
 const SETTLE_MS = 1_200;
@@ -80,6 +81,10 @@ export function TestRushBarClient({ initial }: { initial: RunStatus }) {
   }, []);
 
   if (!run) return null;
+  if (run.mode === "days") return <DayBar run={run} now={now} refresh={async () => {
+    const next = await myRunStatus().catch(() => undefined);
+    if (next !== undefined) setRun(next);
+  }} />;
   const send = (cmd: "pause" | "resume" | "next" | "stop") =>
     start(async () => {
       setError((await runCommand(run.id, cmd)).error);
@@ -131,6 +136,73 @@ export function TestRushBarClient({ initial }: { initial: RunStatus }) {
           </p>
         )}
         <ErrorText className="mt-1">{error}</ErrorText>
+      </div>
+    </div>
+  );
+}
+
+const DONE_LABEL: Record<string, string> = { passed: "Passed", failed: "Failed", stopped: "Stopped", error: "Runner error" };
+
+// Day by day: the day, today's seat, the parts of the day as they go, and the buttons.
+function DayBar({ run, now, refresh }: { run: RunStatus; now: number; refresh: () => Promise<void> }) {
+  const live = ["starting", "running"].includes(run.status);
+  const done = run.status in DONE_LABEL;
+  const stale = live && run.heartbeat_at && now - new Date(run.heartbeat_at).getTime() > 20_000;
+  const due = left(run.deadline, now);
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  const skip = () =>
+    start(async () => {
+      setError((await runCommand(run.id, "next").catch(() => ({ error: "No connection. Try again." }))).error);
+      await refresh();
+    });
+  const seat = run.day_seat ? `${SEAT_LABEL[run.day_seat]} seat, locked for today` : "No seat yet";
+  const parts = Object.keys(DAY_PARTS) as DayPart[];
+
+  return (
+    <div {...{ [TEST_CHROME_ATTR]: "" }} data-test-rush-bar data-day-state={run.day_state ?? ""} className="border-b border-border bg-surface-2 text-sm">
+      <div className="mx-auto max-w-4xl space-y-1.5 px-4 py-2">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">
+            Test rush · Day {run.day_index + 1}{run.days_total ? ` of ${run.days_total}` : ""}{run.day_label ? ` · ${run.day_label}` : ""}
+            {done && <span className={cx("font-normal", run.status === "passed" ? "text-success" : "text-danger")}> · {DONE_LABEL[run.status]}</span>}
+          </p>
+          <p className="truncate text-xs text-muted" data-day-seat={run.day_seat ?? ""}>
+            {seat}
+            {run.day_state === "running" && run.day_part && <> · {DAY_PARTS[run.day_part]}</>}
+            {run.day_state === "done" && <> · Today is played</>}
+            {!done && run.bots_total > 0 && <span className="tabular"> · Bots {run.bots_acted} of {run.bots_total}</span>}
+          </p>
+          <p className="text-xs text-muted">{stale ? "The runner is not answering. Is pnpm test-rush still running?" : (run.result_summary ?? run.happening ?? "")}</p>
+        </div>
+        {live && run.day_state === "running" && (
+          <ol className="flex flex-wrap gap-1 text-xs" aria-label="Parts of today">
+            {parts.map((p) => (
+              <li key={p} className={cx("rounded-full px-2 py-0.5", p === run.day_part ? "bg-primary text-primary-foreground" : "bg-surface text-muted")}>{DAY_PARTS[p]}</li>
+            ))}
+          </ol>
+        )}
+        {live && run.cut_due && <p className="text-xs font-medium text-warning">{run.cut_due}</p>}
+        {live && run.day_state === "pick" && (
+          <p className="rounded-lg bg-gold-soft px-2.5 py-1.5 text-xs text-gold-ink">
+            <span className="font-semibold">Pick your seat for today</span> with the Admin, Active or Rushee view button. It locks until Next day.
+          </p>
+        )}
+        {live && run.todo && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-gold-soft px-2.5 py-1.5 text-xs text-gold-ink">
+            <p className="min-w-0 flex-1">
+              <span className="font-semibold">Your turn:</span> {run.todo}
+              {due && <span className="tabular"> · {due === "now" ? "Time is up, the run goes on without you" : `${due} left`}</span>}
+            </p>
+            {run.deadline && (
+              <Button size="sm" variant="secondary" disabled={pending} onClick={skip} title="Go on without doing this">
+                <SkipForward className="size-4" aria-hidden /> Skip
+              </Button>
+            )}
+          </div>
+        )}
+        {live && <DayButtons run={run} size="sm" onSent={() => void refresh()} />}
+        <ErrorText>{error}</ErrorText>
       </div>
     </div>
   );

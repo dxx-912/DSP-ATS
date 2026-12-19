@@ -8,7 +8,8 @@ import { requireAdmin } from "@/lib/auth/viewer";
 import { EVENT_COLUMNS, type CycleEvent } from "@/lib/data/cycle";
 import { createClient } from "@/lib/supabase/server";
 import { FIXED_PERSONAS, STAGE_INFO, readConfig, type PersonaKind } from "@/lib/test-cycles/config";
-import { PACE_LABEL, PATH_LABEL, SEAT_LABEL, type Pace, type RusheePath, type Seat } from "@/lib/test-rush/config";
+import { DAY_PARTS, PACE_LABEL, PATH_LABEL, SEAT_LABEL, type DayPart, type Pace, type RunStatus, type RusheePath, type Seat } from "@/lib/test-rush/config";
+import { DayButtons } from "@/components/test-rush-day-buttons";
 import { testRushEnabled } from "@/lib/test-rush/server";
 import { formatDateTime } from "@/lib/time";
 import { CreateTestCycleForm, CycleControls, ViewAsButton } from "./controls";
@@ -105,17 +106,29 @@ async function TestRush({ supabase }: { supabase: Supabase }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">{SEAT_LABEL[run.seat as Seat]} seat{run.empty_seat ? ", left empty" : ""}</span>
+                <span className="font-semibold">
+                  {run.mode === "days"
+                    ? `Day by day · Day ${run.day_index + 1}${run.days_total ? ` of ${run.days_total}` : ""}${run.day_label ? ` · ${run.day_label}` : ""}`
+                    : `${SEAT_LABEL[run.seat as Seat]} seat${run.empty_seat ? ", left empty" : ""}`}
+                </span>
                 <Badge tone={run.status === "passed" ? "success" : run.status === "failed" || run.status === "error" ? "danger" : live ? "gold" : "neutral"} dot pulse={Boolean(live)}>{run.status}</Badge>
               </div>
               <p className="mt-0.5 text-sm text-muted">
-                {run.seat === "rushee" ? `${PATH_LABEL[run.path as RusheePath]}. ` : ""}{PACE_LABEL[run.pace as Pace]}. {run.rushees} rushees, {run.actives} actives, seed {run.seed}.
+                {run.mode === "days"
+                  ? <>Today: {run.day_seat ? `${SEAT_LABEL[run.day_seat as Seat]} seat, locked` : "pick a seat with the view buttons below"}{run.day_state === "running" && run.day_part ? `, ${DAY_PARTS[run.day_part as DayPart]}` : run.day_state === "done" ? ", played" : ""}. As a rushee: {PATH_LABEL[run.path as RusheePath]}. </>
+                  : <>{run.seat === "rushee" ? `${PATH_LABEL[run.path as RusheePath]}. ` : ""}{PACE_LABEL[run.pace as Pace]}. </>}
+                {run.rushees} rushees, {run.actives} actives, seed {run.seed}.
               </p>
+              {run.mode === "days" && live && run.cut_due && <p className="mt-1 text-sm font-medium text-warning">{run.cut_due}</p>}
+              {run.mode === "days" && live && run.todo && <p className="mt-1 text-sm"><span className="font-semibold">Your turn:</span> {run.todo}</p>}
               <p className="mt-1 text-sm">{run.stage ? `${run.stage}: ` : ""}{run.result_summary ?? run.happening}</p>
               <p className="tabular mt-0.5 text-xs text-subtle">Started {formatDateTime(run.created_at)}{run.finished_at ? `, finished ${formatDateTime(run.finished_at)}. Report in docs/test-rush-report.md` : ""}</p>
             </div>
-            {live && <StopRunButton runId={run.id} />}
+            {live && run.mode !== "days" && <StopRunButton runId={run.id} />}
           </div>
+          {live && run.mode === "days" && run.status !== "requested" && (
+            <DayButtons className="mt-3" run={run as unknown as RunStatus} />
+          )}
         </Card>
       )}
       {!live && <Card><StartRushForm /></Card>}
@@ -158,6 +171,9 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
   }
 
   const config = readConfig(selected.test_config);
+  // A day by day run on this cycle locks the seat for the day.
+  const { data: dayRun } = await supabase.from("test_runs").select("mode, status, day_seat").eq("cycle_id", selected.id).maybeSingle();
+  const dayLock = dayRun?.mode === "days" && ["starting", "running"].includes(dayRun.status) ? (dayRun.day_seat as Seat | null) : null;
   const isRun = Boolean((selected.test_config as { run?: string } | null)?.run);
   const stage = STAGE_INFO[config.stage];
 
@@ -222,7 +238,7 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
         </div>
 
         <Section title={`View ${selected.name} as`}>
-          <TestViewSwitch cycleId={selected.id} current={focusId === selected.id ? "admin" : null} large />
+          <TestViewSwitch cycleId={selected.id} current={focusId === selected.id ? "admin" : null} large locked={dayLock} />
         </Section>
 
         <Card className="mb-5">
@@ -237,7 +253,10 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
             </div>
           </div>
           {isRun ? (
-            <p className="text-sm text-muted">A test rush runs this cycle. Use the control bar to pause it or step through it.</p>
+            <p className="text-sm text-muted">
+              {dayRun?.mode === "days" ? "A day by day test rush runs this cycle. Use Run today and Next day above or on the control bar." : "A test rush runs this cycle. Use the control bar to pause it or step through it."}
+              {config.now && <span className="tabular"> The cycle&apos;s clock says {formatDateTime(config.now)}.</span>}
+            </p>
           ) : (
             <CycleControls cycleId={selected.id} stage={config.stage} />
           )}

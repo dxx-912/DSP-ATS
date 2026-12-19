@@ -25,7 +25,9 @@ async function asTester() {
 
 export async function startTestRush(_prev: RushFormState, fd: FormData): Promise<RushFormState> {
   if (!testRushEnabled()) return { error: OFF };
-  const parsed = runSchema.safeParse({ ...Object.fromEntries(fd), emptySeat: fd.get("emptySeat") === "on" });
+  const raw = Object.fromEntries(fd);
+  // Day by day: the seat is picked each day, so it starts unset (stored as admin).
+  const parsed = runSchema.safeParse({ ...raw, seat: raw.mode === "days" ? "admin" : raw.seat, pace: raw.mode === "days" ? "fast" : raw.pace, emptySeat: fd.get("emptySeat") === "on" });
   if (!parsed.success) return { error: `Check ${String(parsed.error.issues[0].path[0])}: ${parsed.error.issues[0].message}` };
   const r = parsed.data;
   const client = await asTester();
@@ -38,20 +40,37 @@ export async function startTestRush(_prev: RushFormState, fd: FormData): Promise
     p_rushees: r.rushees,
     p_actives: r.actives,
     p_empty_seat: r.emptySeat,
+    p_mode: r.mode,
   });
   if (error) return { error: /already running/i.test(error.message) ? "A test rush is already running. Stop it first." : /admin/i.test(error.message) ? "Only admins can do this." : "Could not start the run. Try again." };
   revalidatePath("/admin/test-cycles");
-  return { notice: "Requested. The runner sets up the cycle and signs in the bots, which takes about a minute." };
+  return {
+    notice: r.mode === "days"
+      ? "Requested. The runner sets up the cycle and signs in the bots, about a minute. Then pick your seat for the first day with the view buttons."
+      : "Requested. The runner sets up the cycle and signs in the bots, which takes about a minute.",
+  };
 }
 
-const command = z.enum(["pause", "resume", "next", "stop"]);
+const command = z.enum(["pause", "resume", "next", "stop", "run_today", "next_day"]);
+export type RunCommand = z.infer<typeof command>;
 
-export async function runCommand(runId: string, cmd: "pause" | "resume" | "next" | "stop"): Promise<{ error?: string }> {
+// What the database said no to, in words for the bar. None of it is about rush data.
+const REFUSALS: [RegExp, string][] = [
+  [/finished/i, "This run has finished."],
+  [/pick your seat/i, "Pick your seat for today first, with the Admin, Active or Rushee view button."],
+  [/already running/i, "Today is already running."],
+  [/next day to start|already moving/i, "Moving to the next day. Wait a moment."],
+  [/last day/i, "Bid Interviews are the last day for now."],
+  [/locked for today/i, "Your seat is locked for today. Press Next day to change it."],
+];
+
+export async function runCommand(runId: string, cmd: RunCommand): Promise<{ error?: string }> {
   if (!testRushEnabled()) return { error: OFF };
   const client = await asTester();
   if (!client) return { error: "Only the admin running this test can do this." };
   const { error } = await client.rpc("test_run_command", { p_run_id: z.string().uuid().parse(runId), p_command: command.parse(cmd) });
-  if (error) return { error: /finished/i.test(error.message) ? "This run has finished." : "Could not send that. Try again." };
+  if (error) return { error: REFUSALS.find(([re]) => re.test(error.message))?.[1] ?? "Could not send that. Try again." };
+  revalidatePath("/admin/test-cycles");
   return {};
 }
 

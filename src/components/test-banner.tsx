@@ -6,6 +6,7 @@ import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { viewOf } from "@/lib/test-cycles/config";
 import { TEST_MODE_COOKIE } from "@/lib/test-cycles/session";
+import { getMyRun } from "@/lib/test-rush/server";
 
 // Shown at the top of every page while you are a test persona or in admin view of
 // a test cycle. Real users without the test cookie never trigger the query.
@@ -15,6 +16,8 @@ export async function TestBanner() {
   const { data } = await supabase.rpc("my_test_context");
   const ctx = data?.[0];
   if (!ctx) return null;
+  const run = await getMyRun(supabase);
+  const locked = run?.mode === "days" && run.cycle_id === ctx.cycle_id && ["starting", "running"].includes(run.status) ? run.day_seat : null;
 
   return (
     <div data-test-chrome className="border-b border-gold/40 bg-gold-soft text-gold-ink">
@@ -29,7 +32,7 @@ export async function TestBanner() {
             <button type="submit" className={buttonClass("secondary", "sm", "shrink-0")}>Exit testing</button>
           </form>
         </div>
-        <TestViewSwitch cycleId={ctx.cycle_id} current={viewOf(ctx.mode, ctx.persona_kind)} />
+        <TestViewSwitch cycleId={ctx.cycle_id} current={viewOf(ctx.mode, ctx.persona_kind)} locked={locked} />
       </div>
     </div>
   );

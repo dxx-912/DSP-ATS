@@ -24,6 +24,17 @@ export const PACE_LABEL: Record<Pace, string> = {
   step: "Step: nothing moves until you press Next",
 };
 
+// A whole rush at one pace, or one day at a time with a seat picked each day.
+export const MODES = ["whole", "days"] as const;
+export type Mode = (typeof MODES)[number];
+export const MODE_LABEL: Record<Mode, string> = {
+  whole: "Whole rush: one seat, at a pace",
+  days: "Day by day: pick a seat each day, then Run today and Next day",
+};
+
+export const DAY_PARTS = { cut: "Cut and release", before: "Before: check-in", during: "During: notes", after: "After: voting" } as const;
+export type DayPart = keyof typeof DAY_PARTS;
+
 export const SEAT_LABEL: Record<Seat, string> = { admin: "Admin", active: "Active", rushee: "Rushee" };
 
 // The seat personas. The person in the run steps into these with the view switch.
@@ -40,6 +51,7 @@ export const runSchema = z.object({
   rushees: z.coerce.number().int().min(RUN_LIMITS.rushees.min).max(RUN_LIMITS.rushees.max),
   actives: z.coerce.number().int().min(RUN_LIMITS.actives.min).max(RUN_LIMITS.actives.max),
   emptySeat: z.boolean().default(false),
+  mode: z.enum(MODES).default("whole"),
 });
 export type RunInput = z.infer<typeof runSchema>;
 
@@ -64,7 +76,18 @@ export type RunStatus = {
   paused: boolean;
   result_summary: string | null;
   heartbeat_at: string | null;
+  mode: Mode;
+  // Day by day only.
+  day_seat: Seat | null;
+  day_state: "pick" | "ready" | "running" | "done" | "moving" | null;
+  day_index: number;
+  days_total: number;
+  day_label: string | null;
+  day_part: DayPart | null;
+  cut_due: string | null;
 };
+
+export const DAY_COMMANDS = ["run_today", "next_day"] as const;
 
 // Chrome the test tool adds to the page. Screen records leave it out.
 export const TEST_CHROME_ATTR = "data-test-chrome";

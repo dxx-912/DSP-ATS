@@ -29,6 +29,8 @@ function friendly(message: string) {
   if (/not a test cycle|not an active test cycle/i.test(message)) return "That test cycle no longer exists.";
   if (/only move forward/i.test(message)) return message;
   if (/no event is live/i.test(message)) return message;
+  if (/locked for today/i.test(message)) return "Your seat is locked for today. Press Next day to change it.";
+  if (/next day to start/i.test(message)) return "Moving to the next day. Wait a moment.";
   if (/could not find the function|does not exist|schema cache/i.test(message)) {
     return "The database is missing the test cycles update. Run supabase db push.";
   }
@@ -131,6 +133,15 @@ export async function deleteTestCycle(cycleId: string): Promise<FormState> {
 export async function switchTestView(cycleId: string, view: TestView): Promise<FormState> {
   const id = uuid.parse(cycleId);
   const to = z.enum(TEST_VIEWS).parse(view);
+
+  // Day by day: the seat is locked for the day. Say so before leaving the persona, so a
+  // refused switch keeps you where you are. The database refuses it too.
+  const { data: mine } = await (await createClient()).rpc("my_test_run");
+  const myRun = mine?.[0];
+  if (myRun?.cycle_id === id && myRun.mode === "days" && ["starting", "running"].includes(myRun.status)) {
+    if (myRun.day_state === "moving") return { error: "Moving to the next day. Wait a moment." };
+    if (myRun.day_seat && myRun.day_seat !== to) return { error: "Your seat is locked for today. Press Next day to change it." };
+  }
 
   const wasPersona = await hasReturnSession();
   if (wasPersona && !(await leavePersona())) redirect("/login");
