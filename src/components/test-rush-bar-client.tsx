@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Pause, Play, SkipForward, Square } from "lucide-react";
 import { myRunStatus, recordScreen, runCommand } from "@/app/admin/test-cycles/rush-actions";
 import { DayButtons } from "@/components/test-rush-day-buttons";
@@ -64,6 +64,17 @@ export function TestRushBarClient({ initial }: { initial: RunStatus }) {
   const [pending, start] = useTransition();
   const live = Boolean(run && ["starting", "running"].includes(run.status));
   useScreenRecorder(live);
+
+  // In a day by day run the view switch and the clock live in the page, not the bar.
+  // When the day moves on or the seat locks, reload the page around the bar.
+  const router = useRouter();
+  const dayKey = run?.mode === "days" ? `${run.day_index}:${run.day_state}:${run.day_seat ?? ""}` : "";
+  const lastDay = useRef(dayKey);
+  useEffect(() => {
+    if (dayKey === lastDay.current) return;
+    lastDay.current = dayKey;
+    router.refresh();
+  }, [dayKey, router]);
 
   useEffect(() => {
     let stop = false;

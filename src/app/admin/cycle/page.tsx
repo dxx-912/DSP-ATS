@@ -33,8 +33,13 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
   await requireAdmin();
   const { id } = await searchParams;
   const supabase = await createClient();
-  // Test cycles live on their own page.
-  const { data: cycles } = await supabase.from("cycles").select("*").eq("is_test", false).order("created_at", { ascending: false });
+  // Test cycles live on their own page. In admin view of one, this screen is that cycle only,
+  // so you can open and close its registration and change its events like a real one.
+  const { data: ctx } = await supabase.rpc("my_test_context");
+  const focus = ctx?.find((c) => c.mode === "admin_focus")?.cycle_id;
+  const { data: cycles } = focus
+    ? await supabase.from("cycles").select("*").eq("id", focus)
+    : await supabase.from("cycles").select("*").eq("is_test", false).order("created_at", { ascending: false });
   const list = cycles ?? [];
   const selected = list.find((c) => c.id === id) ?? list.find((c) => c.status === "active") ?? list[0];
 
@@ -56,7 +61,8 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
     supabase.from("status_templates").select("*").eq("cycle_id", selected.id),
   ]);
   const hasActive = list.some((c) => c.status === "active");
-  const now = new Date();
+  const simulated = selected.is_test ? (selected.test_config as { now?: string } | null)?.now : undefined;
+  const now = simulated ? new Date(simulated) : new Date();
 
   return (
     <>
@@ -96,8 +102,8 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
                   : "Closed. Only admins can see it."}
             </p>
           </div>
-          {selected.status === "draft" && !hasActive && <CycleStatusButton id={selected.id} to="active" label="Activate" />}
-          {selected.status === "active" && <CycleStatusButton id={selected.id} to="closed" label="Close cycle" />}
+          {!selected.is_test && selected.status === "draft" && !hasActive && <CycleStatusButton id={selected.id} to="active" label="Activate" />}
+          {!selected.is_test && selected.status === "active" && <CycleStatusButton id={selected.id} to="closed" label="Close cycle" />}
         </Card>
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
@@ -107,11 +113,15 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
                 <CycleSettingsForm id={selected.id} name={selected.name} registrationOpen={selected.registration_open} />
               </Card>
             </Section>
-            <Section title="New cycle">
-              <Card>
-                <CreateCycleForm />
-              </Card>
-            </Section>
+            {selected.is_test ? (
+              <p className="mb-7 text-sm text-muted">You are in admin view of a test cycle. Exit testing to set up real cycles.</p>
+            ) : (
+              <Section title="New cycle">
+                <Card>
+                  <CreateCycleForm />
+                </Card>
+              </Section>
+            )}
           </div>
           <div>
             <Section title="Events" count={events?.length ?? 0}>
