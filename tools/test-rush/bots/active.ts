@@ -155,6 +155,21 @@ export async function peek(w: World, b: Bot, event: { id: string; name: string }
   if (leaks.length) problem(w, "Voting", `An active saw a tally while voting was open: ${leaks.join("; ")}`);
 }
 
+// Actives see the active cycle only: no rushee, event, check-in or cycle from any other.
+export async function cycleScope(w: World, b: Bot) {
+  const db = b.session.db;
+  const [rushees, events, cycles, checkIns] = await Promise.all([
+    b.session.q("scope rushees", (d) => d.from("rushees").select("id").neq("cycle_id", w.cycleId).limit(5)),
+    b.session.q("scope events", (d) => d.from("events").select("id").neq("cycle_id", w.cycleId).limit(5)),
+    b.session.q("scope cycles", (d) => d.from("cycles").select("id").neq("id", w.cycleId).limit(5)),
+    db.from("check_ins").select("event_id, events!inner(cycle_id)").neq("events.cycle_id", w.cycleId).limit(5),
+  ]);
+  const foreign = { rushees: rushees.data?.length ?? 0, events: events.data?.length ?? 0, cycles: cycles.data?.length ?? 0, check_ins: checkIns.data?.length ?? 0 };
+  const leaks = Object.entries(foreign).filter(([, n]) => n > 0).map(([t]) => t);
+  saw(w, b, "cycle_scope", { foreign, leaks });
+  if (leaks.length) problem(w, "Active access", `${b.person.fullName} could read another cycle's ${leaks.join(", ")}`);
+}
+
 // Totals after close: what this active saw, compared with the database at the end.
 export async function readTotals(w: World, b: Bot, event: { id: string; round: number }) {
   const { data, error } = await b.session.q("totals", (db) => db.rpc("event_tallies", { p_event_id: event.id }));

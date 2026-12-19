@@ -9,7 +9,7 @@ import type { World } from "./world";
 
 const STEP_ORDER = [
   "Setup", "Registration", "Members", "Check-in", "Door", "Voting", "Totals", "Cuts", "Cut before release", "Release", "Emails",
-  "Rushee access", "Aftermath", "Audit log", "Your seat", "Your screens", "Phone screens", "Admin", "Errors",
+  "Rushee access", "Active access", "Accounts", "Aftermath", "Audit log", "Your seat", "Your screens", "Phone screens", "Admin", "Errors",
 ];
 
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);

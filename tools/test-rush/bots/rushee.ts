@@ -184,6 +184,19 @@ export async function confirmCheckedIn(w: World, b: Bot, eventName: string) {
   return shown;
 }
 
+// A rushee who snoops, on their phone: the gallery, someone else's profile, the vote and door
+// screens, the cut screen and their own portal, while a cut is saved but not released. Every
+// screen is recorded, and the checks look for anything a rushee may not see.
+export async function snoopOnPhone(w: World, b: Bot, someoneElse: string | undefined) {
+  const paths = ["/rushees", ...(someoneElse ? [`/rushees/${someoneElse}`] : []), "/vote", "/door", "/admin/cuts/1", "/admin/cuts/2", "/portal"];
+  const landed: string[] = [];
+  for (const p of paths) {
+    await phone.screen(w, b, p);
+    landed.push(p);
+  }
+  saw(w, b, "snoop", { tried: landed });
+}
+
 // The "Application update" emails this rushee has in Mailpit.
 export async function readEmail(w: World, b: Bot, why: string) {
   const { messages } = await w.mail.search(`to:"${b.email}" subject:"Application update"`, 50);

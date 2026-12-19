@@ -248,6 +248,12 @@ export async function runChecks(w: World) {
   const probes = w.bots.flatMap((b) => b.saw.filter((s) => s.kind === "pending_probe"));
   check(w, "Members", `${probes.length} pending or revoked members saw no rushee data`, probes.length > 0 && probes.every((p) => (p.data!.leaks as string[]).length === 0));
 
+  // ---- Actives see the active cycle only.
+  const scopes = w.bots.flatMap((b) => b.saw.filter((s) => s.kind === "cycle_scope"));
+  check(w, "Active access", `${scopes.length} active looks found nothing from another cycle`, scopes.length > 0 && scopes.every((s) => (s.data!.leaks as string[]).length === 0));
+  const snoops = rusheeBots(w).flatMap((b) => b.saw.filter((s) => s.kind === "snoop"));
+  check(w, "Rushee access", `${snoops.length} snooping rushees tried every screen on their phones`, snoops.length > 0);
+
   // ---- Rushee access, from every snapshot.
   const snaps = rusheeBots(w).flatMap((b) => b.saw.filter((s) => s.kind === "probe"));
   check(w, "Rushee access", `${snaps.length} rushee snapshots found nothing a rushee may not read`, snaps.length > 0 && snaps.every((s) => (s.data!.leaks as string[]).length === 0));

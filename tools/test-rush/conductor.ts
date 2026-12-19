@@ -7,6 +7,7 @@ import { fromLocalInput } from "@/lib/time";
 import * as A from "./bots/admin";
 import * as Act from "./bots/active";
 import * as Door from "./bots/door";
+import { outsiders } from "./bots/outsider";
 import * as R from "./bots/rushee";
 import { unit } from "./plan";
 import { compare, snapshot, type Snapshot } from "./probe";
@@ -197,6 +198,9 @@ async function registration(w: World) {
   await gate(w, "registration opens");
   await adminStep(w, "Open registration on the Cycle screen", () => A.registrationOpen(w), () => A.setRegistration(w, true), w.timing.adminStep / 2);
   check(w, "Registration", "Registration opened", await A.registrationOpen(w));
+  const out = await guarded(w, "outsiders", () => outsiders(w));
+  const let_in = (out ?? []).filter((o) => !o.refused || o.created || o.allowed);
+  check(w, "Accounts", `${out?.length ?? 0} non UCLA or unreserved emails were refused sign in`, Boolean(out?.length) && let_in.length === 0, let_in.map((o) => o.email).join(", ") || undefined);
 
   const L = w.timing.registration;
   const t0 = runTime();
@@ -560,6 +564,7 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
   // After close, actives see totals only.
   await say(w, `Voting closed for ${event.name}. Actives look at the totals.`);
   await inBatches(activeBots(w).filter((b) => b.memberId && botPlays(w, b)), 10, (b) => guarded(w, "totals", () => Act.readTotals(w, b, ev)));
+  await inBatches(activeBots(w).filter((b) => b.memberId && botPlays(w, b) && b.person.sort % 4 === round % 4), 10, (b) => guarded(w, "cycle scope", () => Act.cycleScope(w, b)));
   for (const b of activeBots(w).filter((x) => x.person.browser && x.memberId && botPlays(w, x)).slice(0, 2)) await guarded(w, "browse after close", () => Act.browse(w, b, someone()));
 }
 
@@ -613,6 +618,9 @@ async function cut(w: World, n: 1 | 2) {
   );
   const decided = await A.getCut(w, n);
   await say(w, `Cut ${n} is saved (${decided?.cut_decisions.filter((d) => d.advance).length} advance). Nothing is released yet. Every rushee checks again.`);
+  // Snooping rushees try on their phones too, while the cut is saved and not released.
+  const snoops = playing(w, rusheeBots(w)).filter((b) => b.person.browser && b.rusheeId && b.person.rushee!.quirks.includes("snoop"));
+  for (const b of snoops) await guarded(w, `${b.person.fullName} snooping`, () => R.snoopOnPhone(w, b, rusheeBots(w).find((x) => x.rusheeId && x !== b)?.rusheeId));
   const after = await snapshots(w, `after Cut ${n}, before release`);
   let changed = 0;
   for (const b of playing(w, rusheeBots(w))) {

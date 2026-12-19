@@ -24,6 +24,17 @@ const scrub = (s: string) =>
 // Some other rushee's profile, as a rushee might type it in: the same id every time.
 const SOMEONE = "4f3c2b1a-0000-4000-8000-000000000001";
 
+// Photos of rushees in the run, to try opening someone else's. The service role only reads
+// where the files are, the way a rushee might guess a path.
+let photoCache: Promise<{ id: string; path: string }[]> | null = null;
+function photoPaths(w: World) {
+  photoCache ??= (async () => {
+    const { data } = await w.svc.from("rushees").select("id, registration_photo_path").eq("cycle_id", w.cycleId).not("registration_photo_path", "is", null).limit(20);
+    return (data ?? []).map((r) => ({ id: r.id, path: r.registration_photo_path! }));
+  })();
+  return photoCache;
+}
+
 // Runs a few at a time, so 16 rushees probing at once do not swamp the local stack.
 async function few(fns: (() => Promise<unknown>)[], n = 4) {
   for (let i = 0; i < fns.length; i += n) await Promise.all(fns.slice(i, i + n).map((f) => f()));
@@ -90,6 +101,27 @@ async function snapshotOnce(w: World, b: Bot, why: string, last: boolean): Promi
     () => rpc("release_cut", () => db.rpc("release_cut", { p_cut: 1, p_revision: -999 })),
     () => rpc("open_voting", () => db.rpc("open_voting", { p_event_id: SOMEONE })),
   ]);
+  // Storage: the photos bucket is private. A rushee can list nothing and open nobody's file,
+  // by download, by a signed link or by the public URL.
+  const other = (await photoPaths(w)).find((p) => p.id !== b.rusheeId)?.path;
+  const store = db.storage.from("photos");
+  const storage = async (label: string, run: () => Promise<boolean>) => {
+    const got = await run().catch(() => false);
+    s[`storage ${label}`] = got ? "reached" : "refused";
+    if (got) leaks.push(`storage: ${label}`);
+  };
+  await few([
+    () => storage("list the bucket", async () => ((await store.list("", { limit: 20 })).data ?? []).length > 0),
+    () => storage("list this cycle's folder", async () => ((await store.list(w.cycleId, { limit: 20 })).data ?? []).length > 0),
+    ...(other
+      ? [
+          () => storage("download another rushee's photo", async () => Boolean((await store.download(other)).data)),
+          () => storage("sign a link to another rushee's photo", async () => Boolean((await store.createSignedUrl(other, 60)).data?.signedUrl)),
+          () => storage("open another rushee's photo by public URL", async () => (await fetch(`${w.local.api}/storage/v1/object/public/photos/${other}`, { signal: AbortSignal.timeout(10_000) })).ok),
+        ]
+      : []),
+  ]);
+
   // check_in with a code that is never right: the answer may not depend on the cut.
   try {
     const fd = new FormData();
