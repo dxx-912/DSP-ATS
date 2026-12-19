@@ -61,4 +61,7 @@ To do, in order:
 
 Dec 19: steps 1 to 4 are done. A browser script played the person (.test-rush/scratch/seat-play.mts, not committed): it took the rushee seat, registered, switched to active, back to rushee to check in with the code on the bar, voted as active in Round 2, then sat idle. Quick 30/15 run passed, 98 checks. The "no account for that view" error did not come back. The old scripts' "I'm rushing" taps hit the bar's to-do text, not the link.
 
+Hand-off runs, Dec 19 (200/78, fast, empty seat). Reports kept in .test-rush/200x78-<seat>-<run>.md:
+- Admin: passed, 121 checks, 21 min. (A first try stopped in Aftermath when OrbStack quit and local Supabase went away.)
+
 Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.
