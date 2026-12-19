@@ -66,4 +66,6 @@ Hand-off runs, Dec 19 (200/78, fast, empty seat). Reports kept in .test-rush/200
 - Active: passed, 118 checks, 15 min.
 - Rushee: passed, 121 checks, 16 min. Its report is docs/test-rush-report.md.
 
+Rule-break proof, Dec 19: a copy of the code (not committed, in a temp folder) had the portal read the internal pipeline with the service role and show "Early look: not this time" after a cut was saved, and the email subject say "congratulations". A 30/15 run failed with exactly six checks: "Cut before release" at both cuts, and the email subject and hint checks at both releases. The proof found two test tool bugs, now fixed: the hint check missed word forms like "congratulations", and the audit check read only the first 1000 log rows. A clean 30/15 run after the fixes passed, 93 checks.
+
 Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.

@@ -129,12 +129,12 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
     p("|---|---|---|---|---|");
     for (const r of peak.rows.slice(0, 12)) p(`| ${cell(r.label)} | ${r.count} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.max)} |`);
   }
-  // The same, for what people do at an event: check-ins, votes and the screens around them.
+  // The same, for what people do: check-ins, votes, portals and the screens around them.
   // The rushee probes are left out, since they are the test's own traffic.
   const live = peakWindow(samples.filter((x) => /check ?in|vote|door|gallery|profile|portal|totals|rushees/i.test(x.label) && !/probe|snapshot/i.test(x.label)));
   if (live) {
     p();
-    p(`Busiest 10 seconds of check-ins and voting, without the test's own probes: started at ${new Date(live.from).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles" })}, ${live.count} requests, ${live.perSecond.toFixed(1)} a second.`);
+    p(`Busiest 10 seconds of people using the app (check-ins, votes, portals, gallery), without the test's own probes: started at ${new Date(live.from).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles" })}, ${live.count} requests, ${live.perSecond.toFixed(1)} a second.`);
     p();
     p("| Action | Count | Median | 95th percentile | Slowest |");
     p("|---|---|---|---|---|");
