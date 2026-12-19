@@ -230,7 +230,7 @@ export async function runChecks(w: World) {
     const badSubject = mails.filter((m) => m.subject !== "Application update").length;
     check(w, "Emails", `Release ${n}: every subject is "Application update"`, badSubject === 0);
     const leaky = mails.filter((m) => DECISION.test(m.text) || DECISION.test(m.subject) || DECISION.test(m.html.replace(/<[^>]+>/g, " ")));
-    check(w, "Emails", `Release ${n}: no email hints at the result`, leaky.length === 0, leaky[0] ? leaky[0].text.slice(0, 160) : undefined);
+    check(w, "Emails", `Release ${n}: no email hints at the result`, leaky.length === 0, leaky[0] ? `${leaky[0].subject} | ${leaky[0].text.slice(0, 140)}` : undefined);
     const bodies = new Set(mails.map((m) => m.text.trim()));
     check(w, "Emails", `Release ${n}: every email is the same text`, bodies.size <= 1, `${bodies.size} different bodies`);
     const noLink = mails.filter((m) => !m.text.includes(`${w.appUrl}/portal`)).length;
@@ -243,9 +243,13 @@ export async function runChecks(w: World) {
   check(w, "Aftermath", "No email is sent after the last release", afterAftermath === 0, `${afterAftermath} emails`);
 
   // ---- The audit log.
-  const { data: audit } = await svc.from("audit_log").select("action, target_id").in("action", ["cut.make", "cut.change", "cut.release", "member.approve", "member.revoke", "member.set_new_initiate"]);
-  const cutIds = new Set((cuts ?? []).map((c) => c.id));
-  const has = (a: string, n: number) => (audit ?? []).filter((x) => x.action === a && (!a.startsWith("cut") || cutIds.has(x.target_id ?? ""))).length >= n;
+  // Only this run's rows: the log keeps every run, far more than one read returns.
+  const cutIds = (cuts ?? []).map((c) => c.id);
+  const memberIds = [...activeBots(w), ...w.bots.filter((b) => b.person.role === "stranger")].map((b) => b.memberId).filter(Boolean) as string[];
+  const { data: strangerMembers } = await svc.from("members").select("id").in("user_id", w.bots.filter((b) => b.person.role === "stranger").map((b) => b.userId));
+  const targets = [...cutIds, ...memberIds, ...(strangerMembers ?? []).map((m) => m.id)];
+  const audit = await allRows<{ action: string; target_id: string | null }>((f, t) => svc.from("audit_log").select("action, target_id").in("target_id", targets).range(f, t));
+  const has = (a: string, n: number) => audit.filter((x) => x.action === a).length >= n;
   check(w, "Audit log", "Both cuts are in the audit log", has("cut.make", 2));
   check(w, "Audit log", "Both releases are in the audit log", has("cut.release", 2));
   const approvals = activeBots(w).filter((b) => b.memberId).length;
