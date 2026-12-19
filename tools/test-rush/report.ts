@@ -9,7 +9,7 @@ import type { World } from "./world";
 
 const STEP_ORDER = [
   "Setup", "Registration", "Members", "Check-in", "Door", "Voting", "Totals", "Cuts", "Cut before release", "Release", "Emails",
-  "Rushee access", "Aftermath", "Audit log", "Your screens", "Phone screens", "Admin", "Errors",
+  "Rushee access", "Aftermath", "Audit log", "Your seat", "Your screens", "Phone screens", "Admin", "Errors",
 ];
 
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
@@ -28,7 +28,13 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   const slow = summarize(samples).slice(0, 15);
   const peak = peakWindow(samples);
   const errors = samples.filter((s) => !s.ok);
-  const seatRole = w.run.seat;
+  // Every seat the person held, in order. The run starts in the first.
+  const seats = w.seatLog.filter((x, i, a) => i === 0 || x.seat !== a[i - 1].seat || x.empty !== a[i - 1].empty);
+  const seatRole = seats[0].seat;
+  const heldRushee = seats.some((x) => x.seat === "rushee");
+  const seatText = seats
+    .map((x, i) => `${SEAT_LABEL[x.seat]}${x.empty ? " (empty: nobody played it, so it counts as a no-show and non-voter)" : ""}${i ? ` from ${x.stage}` : ""}`)
+    .join(", then ");
   const L: string[] = [];
   const p = (s = "") => L.push(s);
 
@@ -41,8 +47,8 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   p();
   p("| Setting | Value |");
   p("|---|---|");
-  p(`| Your seat | ${SEAT_LABEL[seatRole]}${w.run.empty_seat ? " (empty: nobody played it, so it counts as a no-show and non-voter)" : ""} |`);
-  p(`| Rushee path | ${seatRole === "rushee" || w.run.path !== "votes" ? PATH_LABEL[w.run.path] : "Not used"} |`);
+  p(`| Your seat | ${seatText} |`);
+  p(`| Rushee path | ${heldRushee || w.run.path !== "votes" ? PATH_LABEL[w.run.path] : "Not used"} |`);
   p(`| Pace | ${PACE_LABEL[w.run.pace]} |`);
   p(`| Seed | ${w.seed} |`);
   p(`| Size | ${w.sizes.rushees} rushees, ${w.sizes.actives} actives, plus 2 strangers and 1 late registrant |`);
@@ -84,8 +90,10 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
 
   p("## Your seat");
   p();
-  if (w.run.empty_seat) p(`The seat was empty. The run waited for it at each step, up to the deadline, then went on.`);
+  if (seats.some((x) => x.empty)) p(`The seat was empty. The run waited for it at each step, up to the deadline, then went on.`);
+  if (seats.length > 1) p(`You switched seats ${seats.length - 1} time${seats.length > 2 ? "s" : ""}. The seat you left went back to its bot.`);
   if (ledger.youDid.length) p(`Done in your seat: ${ledger.youDid.join("; ")}.`);
+  if (ledger.seatLeft.length) p(`Left to the bot when you switched: ${ledger.seatLeft.join("; ")}.`);
   if (ledger.seatMissed.length) p(`Missed, so the run went on without you: ${ledger.seatMissed.join("; ")}.`);
   const cutsBy = [...ledger.cuts].map(([n, c]) => `Cut ${n} by ${c.by === "you" ? "you" : "the admin bot"}`).join(", ");
   if (cutsBy) p(`${cutsBy}.`);
@@ -148,10 +156,10 @@ export function writeReport(w: World, opts: { started: number; outcome: "passed"
   const root = w.root;
   writeFileSync(path.join(root, "docs/test-rush-report.md"), text);
   mkdirSync(path.join(root, ".test-rush"), { recursive: true });
-  const copy = path.join(root, ".test-rush", `report-${new Date(opts.started).toISOString().replace(/[:.]/g, "-")}-${w.run.seat}.md`);
+  const copy = path.join(root, ".test-rush", `report-${new Date(opts.started).toISOString().replace(/[:.]/g, "-")}-${seatRole}.md`);
   writeFileSync(copy, text);
   // Everything every seat did and saw, for digging into a failure.
-  const records = { run: w.run, problems: w.problems, checks: w.checks, admin: { did: w.admin.did, saw: w.admin.saw }, bots: w.bots.map((b) => ({ who: b.person.local, name: b.person.fullName, label: b.person.label, rusheeId: b.rusheeId, memberId: b.memberId, did: b.did, saw: b.saw })) };
+  const records = { run: w.run, seats: w.seatLog, parts: ledger.parts, problems: w.problems, checks: w.checks, admin: { did: w.admin.did, saw: w.admin.saw }, bots: w.bots.map((b) => ({ who: b.person.local, name: b.person.fullName, label: b.person.label, rusheeId: b.rusheeId, memberId: b.memberId, did: b.did, saw: b.saw })) };
   writeFileSync(copy.replace(/\.md$/, ".json"), JSON.stringify(records, null, 1));
   return { text, copy };
 }

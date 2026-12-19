@@ -91,6 +91,8 @@ async function runOne(runId: string, appUrl: string) {
     stageLog: [],
     doorCode: new Map(),
     acted: new Set<string>(),
+    stage: "setup",
+    seatLog: [{ seat: row.seat, empty: row.empty_seat, at: Date.now(), stage: "setup" }],
     bots: [],
     newSession,
   } as unknown as World;

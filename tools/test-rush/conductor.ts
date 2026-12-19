@@ -2,6 +2,7 @@
 // admin screens' actions, or, when you hold the admin seat, waits for you to do it first.
 // Later stages (applications, interviews, deliberation, calls) are added to STAGE_PLAN.
 import { STAGE_INFO, type Stage } from "@/lib/test-cycles/config";
+import { SEAT_LABEL, SEAT_PERSONA, type Seat } from "@/lib/test-rush/config";
 import { fromLocalInput } from "@/lib/time";
 import * as A from "./bots/admin";
 import * as Act from "./bots/active";
@@ -26,7 +27,10 @@ export type Ledger = {
   exceptions: { round: number; rusheeId: string }[];
   closedLate: { round: number; who: string; reply: string }[];
   seatMissed: string[];
+  seatLeft: string[];
   youDid: string[];
+  // Who played each seat persona's part in each stage: you, its bot, or nobody in time.
+  parts: { key: string; seat: Exclude<Seat, "admin">; by: "you" | "bot" | "missed"; at: number }[];
   stageStarted: Map<string, number>;
   votingOpen: Map<number, { from: number; to?: number }>;
 };
@@ -40,7 +44,9 @@ export const ledger: Ledger = {
   exceptions: [],
   closedLate: [],
   seatMissed: [],
+  seatLeft: [],
   youDid: [],
+  parts: [],
   stageStarted: new Map(),
   votingOpen: new Map(),
 };
@@ -53,6 +59,55 @@ export const ledger: Ledger = {
 // is always there.
 const botPlays = (w: World, b: Bot) => !(b.person.key && w.run.seat !== "admin" && b.person.key === `you-${w.run.seat}`);
 const playing = (w: World, bots: Bot[]) => bots.filter((b) => botPlays(w, b));
+
+export const seatOf = (b: Bot): Exclude<Seat, "admin"> | null =>
+  b.person.key === SEAT_PERSONA.rushee ? "rushee" : b.person.key === SEAT_PERSONA.active ? "active" : null;
+
+type Part = {
+  // What it is, for the checks: register, access, checkin:1, vote:2 ...
+  key: string;
+  todo: string | (() => string);
+  youDid: string;
+  missed: string;
+  // Run time by which the person must have done it.
+  until: () => number;
+  done: () => Promise<boolean>;
+  // The bot's way of doing it. It calls mine() right before acting and stops if it is false.
+  bot: (mine: () => boolean) => Promise<unknown>;
+};
+
+// One persona's part in a stage. Its bot plays it unless you hold its seat. If you leave
+// the seat before doing it, the bot does it. If you take the seat before the bot acted, the
+// bot steps aside and the run waits for you.
+async function part(w: World, b: Bot, o: Part): Promise<"you" | "bot" | "missed"> {
+  const seat = seatOf(b);
+  const record = (by: "you" | "bot" | "missed") => {
+    if (seat) ledger.parts.push({ key: o.key, seat, by, at: Date.now() });
+    return by;
+  };
+  for (;;) {
+    if (seat && holds(w, seat)) {
+      const label = typeof o.todo === "string" ? o.todo : o.todo();
+      const r = await waitForPerson(w, seat, o.todo, Math.max(0, o.until() - runTime()), o.done);
+      if (r === "done") {
+        ledger.youDid.push(o.youDid);
+        return record("you");
+      }
+      if (r === "timeout") {
+        ledger.seatMissed.push(`${SEAT_LABEL[seat]}: ${o.missed}`);
+        return record("missed");
+      }
+      ledger.seatLeft.push(`${SEAT_LABEL[seat]}: you left the seat before "${label}", so its bot did it`);
+      await say(w, `You left the ${seat} seat. Its bot takes over.`);
+    }
+    let yielded = false;
+    await o.bot(() => {
+      if (seat && holds(w, seat)) yielded = true;
+      return !yielded;
+    });
+    if (!yielded) return record("bot");
+  }
+}
 
 async function guarded<T>(w: World, label: string, fn: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -77,6 +132,7 @@ async function setStage(w: World, stage: Stage) {
   const { error } = await w.svc.from("cycles").update({ test_config: config }).eq("id", w.cycleId);
   if (error) throw new Error(`clock: ${error.message}`);
   w.acted.clear();
+  w.stage = STAGE_INFO[stage].label;
   ledger.stageStarted.set(stage, Date.now());
   w.stageLog.push({ stage, at: Date.now(), note: STAGE_INFO[stage].label });
   await status(w, { stage, step: STAGE_INFO[stage].label, happening: STAGE_INFO[stage].detail, todo: null, deadline: null });
@@ -94,12 +150,17 @@ const say = (w: World, happening: string) => {
 async function adminStep(w: World, todo: string, done: () => Promise<boolean>, act: () => Promise<unknown>, ms = w.timing.adminStep): Promise<"you" | "bot"> {
   if (holds(w, "admin")) {
     const you = await waitForPerson(w, "admin", todo, ms, done);
-    if (you || (await done())) {
+    if (you === "done" || (await done())) {
       ledger.youDid.push(todo);
       return "you";
     }
-    ledger.seatMissed.push(`Admin: ${todo}`);
-    await say(w, `You did not get to "${todo}", so the admin bot did it.`);
+    if (you === "left") {
+      ledger.seatLeft.push(`Admin: you left the seat before "${todo}", so the admin bot did it`);
+      await say(w, `You left the admin seat, so the admin bot does "${todo}".`);
+    } else {
+      ledger.seatMissed.push(`Admin: ${todo}`);
+      await say(w, `You did not get to "${todo}", so the admin bot did it.`);
+    }
   } else {
     await wait(w, w.timing.think);
   }
@@ -141,48 +202,46 @@ async function registration(w: World) {
   const t0 = runTime();
   await say(w, `Registration is open. ${rusheeBots(w).length - 1} rushees register and ${activeBots(w).length - 1} actives ask for access.`);
   const strangers = w.bots.filter((b) => b.person.role === "stranger");
-  const rushees = playing(w, rusheeBots(w));
-  const actives = playing(w, activeBots(w));
   const tasks: Promise<unknown>[] = [];
-  for (const b of rushees) {
-    tasks.push(guarded(w, `${b.person.fullName} registering`, async () => {
-      await waitUntil(w, t0 + L * 0.6 * unit(w.seed, "reg", b.person.sort));
-      if (!botPlays(w, b)) return;
-      if (await R.register(w, b)) {
-        ledger.registered.add(b.rusheeId!);
-        ledger.quality.set(b.rusheeId!, b.person.rushee!.quality);
-        if (b.person.rushee!.quirks.includes("edits_profile")) {
-          await waitUntil(w, t0 + L * 0.8);
-          await R.editProfile(w, b, true);
+  for (const b of rusheeBots(w)) {
+    tasks.push(guarded(w, `${b.person.fullName} registering`, () => part(w, b, {
+      key: "register",
+      todo: "Register for rush: choose I'm rushing and fill in the form",
+      youDid: "Registered for rush",
+      missed: "did not register before registration closed",
+      until: () => t0 + L,
+      done: async () => Boolean((await seatRushee(w)).rusheeId),
+      bot: async (mine) => {
+        await waitUntil(w, t0 + L * 0.6 * unit(w.seed, "reg", b.person.sort));
+        if (!mine()) return;
+        if (await R.register(w, b)) {
+          ledger.registered.add(b.rusheeId!);
+          ledger.quality.set(b.rusheeId!, b.person.rushee!.quality);
+          if (b.person.rushee!.quirks.includes("edits_profile")) {
+            await waitUntil(w, t0 + L * 0.8);
+            await R.editProfile(w, b, true);
+          }
         }
-      }
-    }));
+      },
+    })));
   }
-  for (const b of [...actives, ...strangers]) {
-    tasks.push(guarded(w, `${b.person.fullName} asking for access`, async () => {
-      await waitUntil(w, t0 + L * 0.5 * unit(w.seed, "req", b.person.sort));
-      if (!botPlays(w, b)) return;
-      if (await Act.requestAccess(w, b)) {
+  for (const b of [...activeBots(w), ...strangers]) {
+    tasks.push(guarded(w, `${b.person.fullName} asking for access`, () => part(w, b, {
+      key: "access",
+      todo: "Ask for active access: choose I'm an active",
+      youDid: "Asked for active access",
+      missed: "did not ask for active access",
+      until: () => t0 + L,
+      done: async () => Boolean((await w.svc.from("members").select("id").eq("user_id", b.userId).maybeSingle()).data),
+      bot: async (mine) => {
+        await waitUntil(w, t0 + L * 0.5 * unit(w.seed, "req", b.person.sort));
+        if (!mine()) return;
         // Strangers and the first few actives look around while they wait.
-        if (b.person.role === "stranger" || b.person.sort % 25 === 3) await Act.pendingProbe(w, b);
-      }
-    }));
-  }
-  // You, if you hold a seat.
-  if (holds(w, "rushee")) {
-    const me = seatBot(w, "rushee");
-    tasks.push(waitForPerson(w, "rushee", "Register for rush: choose I'm rushing and fill in the form", L, async () => Boolean((await seatRushee(w)).rusheeId)).then((ok) => {
-      if (ok) ledger.youDid.push("Registered for rush");
-      else ledger.seatMissed.push("Rushee: did not register before registration closed");
-      if (me.rusheeId) ledger.registered.add(me.rusheeId);
-    }));
-  }
-  if (holds(w, "active")) {
-    const me = seatBot(w, "active");
-    tasks.push(waitForPerson(w, "active", "Ask for active access: choose I'm an active", L, async () => {
-      const { data } = await w.svc.from("members").select("id").eq("user_id", me.userId).maybeSingle();
-      return Boolean(data);
-    }).then((ok) => (ok ? ledger.youDid.push("Asked for active access") : ledger.seatMissed.push("Active: did not ask for access"))));
+        if (await Act.requestAccess(w, b)) {
+          if (b.person.role === "stranger" || b.person.sort % 25 === 3) await Act.pendingProbe(w, b);
+        }
+      },
+    })));
   }
   tasks.push(waitUntil(w, t0 + L));
   await all(w, tasks);
@@ -260,23 +319,30 @@ async function liveEvent(w: World, round: number) {
   const doorActive = w.bots.find((b) => b.person.active?.door && b.person.browser && b.memberId) ?? w.bots.find((b) => b.person.active?.door && b.memberId);
   const tasks: Promise<unknown>[] = [];
 
-  // Arrivals. Late ones come after the code changes.
+  // Arrivals. Late ones come after the code changes. Your rushee seat is one of them.
   for (const b of coming) {
-    if (!botPlays(w, b)) continue;
     const late = b.person.rushee!.attendance === "late";
     const f = late ? 0.68 + 0.17 * unit(w.seed, "arrive", round, b.person.sort) : 0.03 + 0.45 * unit(w.seed, "arrive", round, b.person.sort);
-    tasks.push(guarded(w, `${b.person.fullName} at ${event.name}`, async () => {
-      await at(f);
-      if (!botPlays(w, b)) return;
-      // Their phone does not work, so the door checks them in by name.
-      if (b.person.rushee!.quirks.includes("door") && doorActive) {
-        await Door.checkInByName(w, doorActive, event.id, event.name, { id: b.rusheeId!, name: b.person.fullName }, "ok");
-        return;
-      }
-      if (await R.checkIn(w, b, round, code)) {
-        if (b.person.browser || unit(w.seed, "look", round, b.person.sort) < 0.1) await R.confirmCheckedIn(w, b, event.name);
-      }
-    }));
+    tasks.push(guarded(w, `${b.person.fullName} at ${event.name}`, () => part(w, b, {
+      key: `checkin:${round}`,
+      todo: () => `Check in to ${event.name} on your portal${round <= 3 ? " with a selfie" : ""}. The code at the door is ${w.doorCode.get(round)}.`,
+      youDid: `Checked in to ${event.name}`,
+      missed: `no-show at ${event.name}`,
+      until: () => t0 + L + w.timing.adminStep,
+      done: async () => Boolean(b.rusheeId && (await w.svc.from("check_ins").select("rushee_id").eq("event_id", event.id).eq("rushee_id", b.rusheeId).maybeSingle()).data),
+      bot: async (mine) => {
+        await at(f);
+        if (!mine()) return;
+        // Their phone does not work, so the door checks them in by name.
+        if (b.person.rushee!.quirks.includes("door") && doorActive) {
+          await Door.checkInByName(w, doorActive, event.id, event.name, { id: b.rusheeId!, name: b.person.fullName }, "ok");
+          return;
+        }
+        if (await R.checkIn(w, b, round, code)) {
+          if (b.person.browser || unit(w.seed, "look", round, b.person.sort) < 0.1) await R.confirmCheckedIn(w, b, event.name);
+        }
+      },
+    })));
   }
   // Some who are not invited try anyway, on the phone and at the door.
   const outsiders = rushees.filter((b) => !invited.has(b.rusheeId!) && botPlays(w, b));
@@ -314,25 +380,6 @@ async function liveEvent(w: World, round: number) {
     await say(w, `The admin changed the code to ${w.doorCode.get(round)}. Late rushees use the new one.`);
   }));
 
-  // Your check-in, if you hold the rushee seat and were invited.
-  let yourCheckIn: Promise<boolean> | null = null;
-  if (holds(w, "rushee")) {
-    const me = await seatRushee(w);
-    if (me.rusheeId && invited.has(me.rusheeId)) {
-      yourCheckIn = waitForPerson(
-        w,
-        "rushee",
-        () => `Check in to ${event.name} on your portal${round <= 3 ? " with a selfie" : ""}. The code at the door is ${w.doorCode.get(round)}.`,
-        L + w.timing.adminStep,
-        async () => Boolean((await w.svc.from("check_ins").select("rushee_id").eq("event_id", event.id).eq("rushee_id", me.rusheeId!).maybeSingle()).data),
-      ).then((ok) => {
-        if (ok) ledger.youDid.push(`Checked in to ${event.name}`);
-        else ledger.seatMissed.push(`Rushee: no-show at ${event.name}`);
-        return ok;
-      });
-    }
-  }
-
   // Voting.
   let votingTasks: Promise<unknown> = Promise.resolve();
   if (voting) {
@@ -350,7 +397,6 @@ async function liveEvent(w: World, round: number) {
 
   tasks.push(at(1));
   await all(w, tasks);
-  if (yourCheckIn) await yourCheckIn;
   await gate(w, `close check-in for ${event.name}`);
   await adminStep(w, `Close check-in for ${event.name}`, async () => !(await A.eventState(w, event.id)).checkin_open, () => A.setCheckIn(w, event.id, false), w.timing.adminStep / 2);
   await votingTasks;
@@ -384,7 +430,8 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
     if (x && (await A.setException(w, event.id, x.rusheeId!))) ledger.exceptions.push({ round, rusheeId: x.rusheeId! });
   }
   const names = new Map(rusheeBots(w).filter((b) => b.rusheeId).map((b) => [b.rusheeId!, b.person.fullName]));
-  const actives = playing(w, activeBots(w)).filter((b) => b.memberId && b.person.key !== "you-rushee");
+  // Every approved active but your seat, which plays its part below.
+  const actives = activeBots(w).filter((b) => b.memberId && !seatOf(b));
   const someone = () => [...(ledger.invited.get(round) ?? [])][0];
 
   const ballotFor = async (b: Bot, salt = "") => Act.pick(w, b, round, await Act.votable(b, ev), ledger.quality, budget, salt);
@@ -461,7 +508,7 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
   }
   // The exception: one active gives that person a vote.
   const ex = ledger.exceptions.find((x) => x.round === round);
-  const exVoter = actives.find((b) => !b.person.browser && !["never", "last_second"].includes(b.person.active!.style));
+  const exVoter = actives.find((b) => !b.person.browser && !["never", "last_second"].includes(b.person.active!.style) && botPlays(w, b));
   if (ex && exVoter) {
     tasks.push(guarded(w, "exception vote", async () => {
       await when2(0.85);
@@ -479,20 +526,28 @@ async function runVoting(w: World, round: number, t0: number, L: number) {
     did(w, "admin", "participation", true, { round, voted: p });
   }));
 
-  // Your votes, if you hold the active seat.
-  let yours: Promise<boolean> | null = null;
-  if (holds(w, "active")) {
-    const me = seatBot(w, "active");
-    if (me.memberId) {
-      yours = waitForPerson(w, "active", `Vote in ${event.name} on the Vote screen`, closeAt - runTime() + w.timing.adminStep, async () => {
+  // The active seat: you if you hold it, else its bot, who votes like a normal active.
+  let yours: Promise<unknown> = Promise.resolve();
+  const me = seatBot(w, "active");
+  if (me.memberId) {
+    const u = unit(w.seed, "when", round, me.person.sort);
+    yours = guarded(w, "active seat voting", () => part(w, me, {
+      key: `vote:${round}`,
+      todo: `Vote in ${event.name} on the Vote screen`,
+      youDid: `Voted in ${event.name}`,
+      missed: `did not vote in ${event.name}`,
+      until: () => closeAt + w.timing.adminStep,
+      done: async () => {
         const { data } = await w.svc.from("vote_ballots").select("revision").eq("event_id", event.id).eq("voter_member_id", me.memberId!).maybeSingle();
         return (data?.revision ?? 0) > 0;
-      }).then((ok) => {
-        if (ok) ledger.youDid.push(`Voted in ${event.name}`);
-        else ledger.seatMissed.push(`Active: did not vote in ${event.name}`);
-        return ok;
-      });
-    }
+      },
+      bot: async (mine) => {
+        await when2(0.15 + 0.6 * u);
+        if (!mine()) return;
+        await Act.browse(w, me, someone());
+        await cast(me, "normal");
+      },
+    }));
   }
 
   await waitUntil(w, closeAt);

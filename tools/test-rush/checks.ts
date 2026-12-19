@@ -1,5 +1,6 @@
 // The checks at the end: what every seat recorded against what the database holds. The
 // service role reads here only to compare. It never acts.
+import { RELEASED } from "@/lib/status";
 import { savedBallot, totalShownFor } from "./bots/active";
 import { ledger } from "./conductor";
 import { activeBots, check, problem, rusheeBots, seatBot, type Bot, type World } from "./world";
@@ -38,7 +39,9 @@ export async function runChecks(w: World) {
   for (const b of w.bots) if (b.rusheeId) byId.set(b.rusheeId, b);
   const seatActive = seatBot(w, "active");
   const seatRushee = seatBot(w, "rushee");
-  const humanHeld = (b: Bot) => b.did.length === 0 && Boolean(b.person.key);
+  // Who played a seat persona's part: you, its bot, or nobody in time.
+  const playedBy = (key: string) => [...ledger.parts].reverse().find((p) => p.key === key)?.by;
+  const screens = await yourScreens(w);
 
   // ---- Votes: every saved ballot matches the database, vote for vote.
   for (const [round, e] of votingEvents) {
@@ -46,7 +49,15 @@ export async function runChecks(w: World) {
     let wrong = 0;
     for (const b of activeBots(w).filter((x) => x.memberId)) {
       const db = Object.fromEntries(votes.filter((v) => v.event_id === e.id && v.voter_member_id === b.memberId).map((v) => [v.rushee_id, v.count]));
-      if (b === seatActive && humanHeld(b)) continue;
+      if (b === seatActive) {
+        // Your seat: its bot's record, your own vote screen, or no votes if nobody voted.
+        const by = playedBy(`vote:${round}`);
+        const shown = lastVoteScreen(w, screens, round, b.userId);
+        const total = sum(db);
+        const ok = (by === "bot" && same(savedBallot(b, e.id)?.votes ?? {}, db)) || (shown !== null && shown === total) || (by === "missed" && total === 0);
+        check(w, "Your seat", `Round ${round}: the active seat's votes (${by ?? "nobody"}${shown !== null ? `, your screen said ${shown} used` : ""}) match the database (${total})`, ok);
+        continue;
+      }
       const mine = savedBallot(b, e.id)?.votes ?? {};
       if (same(mine, db)) match++;
       else {
@@ -95,9 +106,11 @@ export async function runChecks(w: World) {
     for (const d of w.admin.did.filter((x) => x.kind === "undo_check_in" && x.ok && x.data?.eventId === e.id)) recorded.delete(d.data!.rusheeId as string);
     const inDb = checkIns.filter((c) => c.event_id === e.id);
     const dbSet = new Set(inDb.map((c) => c.rushee_id));
-    if (seatRushee.rusheeId && humanHeld(seatRushee)) {
-      dbSet.delete(seatRushee.rusheeId);
-      recorded.delete(seatRushee.rusheeId);
+    // Your seat's check-in, if you made it: your portal said so.
+    if (seatRushee.rusheeId && playedBy(`checkin:${round}`) === "you") {
+      const said = screens.some((x) => x.view === "rushee" && x.user_id === seatRushee.userId && x.body.includes(`You're checked in to ${e.name}`));
+      check(w, "Your seat", `${e.name}: you checked in, your portal said so and the database has it`, said && dbSet.has(seatRushee.rusheeId));
+      recorded.add(seatRushee.rusheeId);
     }
     const missing = [...recorded].filter((id) => !dbSet.has(id));
     const extra = [...dbSet].filter((id) => !recorded.has(id));
@@ -179,6 +192,14 @@ export async function runChecks(w: World) {
     }
   }
   check(w, "Release", `Every rushee's released status follows both cuts (${ledger.registered.size})`, wrongStatus === 0);
+  // The last status your rushee portal showed is the one in the database.
+  const yourPortal = screens.filter((x) => x.view === "rushee" && x.user_id === seatRushee.userId && x.path.startsWith("/portal") && /Your status/.test(x.body)).at(-1);
+  if (yourPortal && seatRushee.rusheeId) {
+    const label = Object.values(RELEASED).map((r) => r.label).find((l) => new RegExp(`Your status\\s+${l}`).test(yourPortal.body));
+    const db = releases.find((r) => r.rushee_id === seatRushee.rusheeId)?.released_status;
+    const changedSince = db && db !== "registered" && new Date(yourPortal.created_at).getTime() < new Date(releases.find((r) => r.rushee_id === seatRushee.rusheeId)?.released_at ?? 0).getTime();
+    check(w, "Your seat", `Your portal's last status (${label ?? "none"}) matches the database (${db ? RELEASED[db as keyof typeof RELEASED].label : "none"})`, Boolean(changedSince) || label === (db ? RELEASED[db as keyof typeof RELEASED].label : undefined));
+  }
   // The portal statuses the bots saw after each release.
   for (const n of [1, 2] as const) {
     const seen = rusheeBots(w).filter((b) => b.saw.some((s) => s.kind === "portal" && s.data?.why === `after release ${n}`)).length;
@@ -242,8 +263,31 @@ export async function runChecks(w: World) {
 // Your screens, recorded by the bar while you played.
 // ---------------------------------------------------------------------------
 
+type Screen = { view: string; user_id: string; path: string; body: string; created_at: string };
+
+async function yourScreens(w: World): Promise<Screen[]> {
+  const { data } = await w.svc.from("test_run_screens").select("view, user_id, path, body, created_at").eq("run_id", w.run.id).order("id");
+  return data ?? [];
+}
+
+// "2 of 3 votes used" on your last saved vote screen while that round's voting was open.
+function lastVoteScreen(w: World, screens: Screen[], round: number, userId: string): number | null {
+  const win = ledger.votingOpen.get(round);
+  if (!win) return null;
+  const last = screens
+    .filter((x) => x.view === "active" && x.user_id === userId && x.path.startsWith("/vote"))
+    .filter((x) => {
+      const t = new Date(x.created_at).getTime();
+      return t >= win.from && (!win.to || t <= win.to);
+    })
+    .filter((x) => /\bSaved\b/.test(x.body))
+    .at(-1);
+  const m = last ? /(\d+) of \d+ votes used/.exec(last.body) : null;
+  return m ? Number(m[1]) : null;
+}
+
 async function checkScreens(w: World) {
-  const { data: screens } = await w.svc.from("test_run_screens").select("view, user_id, path, body, created_at").eq("run_id", w.run.id).order("id");
+  const screens = await yourScreens(w);
   const browserScreens = w.bots.filter((b) => b.person.browser).flatMap((b) => b.saw.filter((s) => s.kind === "screen").map((s) => ({ b, s })));
   // released_at is on the test cycle's simulated clock. Screens are stamped in real time,
   // so compare with the real time the release was logged.

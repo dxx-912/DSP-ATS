@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
-import { Pause, Play, SkipForward } from "lucide-react";
+import { Pause, Play, SkipForward, Square } from "lucide-react";
 import { myRunStatus, recordScreen, runCommand } from "@/app/admin/test-cycles/rush-actions";
 import { Button, ErrorText, cx } from "@/components/ui";
 import { SEAT_LABEL, TEST_CHROME_ATTR, type RunStatus } from "@/lib/test-rush/config";
@@ -80,7 +80,7 @@ export function TestRushBarClient({ initial }: { initial: RunStatus }) {
   }, []);
 
   if (!run) return null;
-  const send = (cmd: "pause" | "resume" | "next") =>
+  const send = (cmd: "pause" | "resume" | "next" | "stop") =>
     start(async () => {
       setError((await runCommand(run.id, cmd)).error);
       const next = await myRunStatus().catch(() => undefined);
@@ -117,6 +117,10 @@ export function TestRushBarClient({ initial }: { initial: RunStatus }) {
                   Next
                 </Button>
               )}
+              <Button size="sm" variant="secondary" disabled={pending} onClick={() => send("stop")} aria-label="Stop run" title="Stop the run. The report is still written.">
+                <Square className="size-4" aria-hidden />
+                <span className="hidden sm:inline">Stop</span>
+              </Button>
             </div>
           )}
         </div>

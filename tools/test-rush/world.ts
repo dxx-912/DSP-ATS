@@ -100,6 +100,9 @@ export type World = {
   doorCode: Map<number, string>;
   // Bots that did something in this stage, for the control bar.
   acted: Set<string>;
+  // The stage the run is in, and every seat the person held, from when.
+  stage: string;
+  seatLog: { seat: Seat; empty: boolean; at: number; stage: string }[];
   newSession: (label: string) => Session;
 };
 
@@ -159,7 +162,12 @@ async function readRun(w: World) {
     return;
   }
   const was = w.run.paused;
+  const before = w.run;
   w.run = data as RunRow;
+  if (before.seat !== w.run.seat || before.empty_seat !== w.run.empty_seat) {
+    w.seatLog.push({ seat: w.run.seat, empty: w.run.empty_seat, at: Date.now(), stage: w.stage });
+    console.log(`   Seat: you now hold the ${w.run.seat} seat${w.run.empty_seat ? " (empty)" : ""}.`);
+  }
   if (w.run.paused && !was) pausedSince = Date.now();
   if (!w.run.paused && was && pausedSince) {
     pausedTotal += Date.now() - pausedSince;
@@ -222,9 +230,11 @@ export async function gate(w: World, what: string) {
 export const holds = (w: World, seat: Seat) => w.run.seat === seat;
 
 // Waits for the person in a seat to do their part, up to a deadline the bar shows.
-// In step pace the deadline is the next press of Next. Returns true if they did it.
-export async function waitForPerson(w: World, seat: Seat, todo: string | (() => string), ms: number, done: () => Promise<boolean>): Promise<boolean> {
-  if (!holds(w, seat)) return false;
+// In step pace the deadline is the next press of Next. Next ends the wait in any pace: "go
+// on without me". "left" means the person moved to another seat first, so its bot takes over.
+export type PersonResult = "done" | "left" | "timeout";
+export async function waitForPerson(w: World, seat: Seat, todo: string | (() => string), ms: number, done: () => Promise<boolean>): Promise<PersonResult> {
+  if (!holds(w, seat)) return "left";
   const start = w.run.next_count;
   const until = runTime() + ms;
   const text = () => (typeof todo === "string" ? todo : todo());
@@ -234,10 +244,9 @@ export async function waitForPerson(w: World, seat: Seat, todo: string | (() => 
   let wasPaused = false;
   try {
     for (;;) {
-      if (await done()) return true;
-      if (!holds(w, seat)) return false;
-      // Next ends the wait in any pace: "go on without me".
-      if (w.run.next_count !== start || (w.run.pace !== "step" && runTime() >= until)) return false;
+      if (await done()) return "done";
+      if (!holds(w, seat)) return "left";
+      if (w.run.next_count !== start || (w.run.pace !== "step" && runTime() >= until)) return "timeout";
       await new Promise((r) => setTimeout(r, 1_000));
       await refresh(w);
       if (w.run.paused !== wasPaused) {
