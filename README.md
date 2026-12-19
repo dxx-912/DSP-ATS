@@ -66,9 +66,11 @@ Options: `--seat admin|active|rushee`, `--path bid|cut1|cut2|votes` (rushee seat
 The runner makes a production build with local keys, serves it on http://localhost:3120 and makes a
 new test cycle for the run. Sign in there as an admin, open **Testing** and use the Admin, Active or
 Rushee view button to take your seat. A bar on every screen shows the stage, what the bots are doing,
-what you still need to do and by when, with Pause, Resume and Next. You can switch seats between
-stages; the seat you leave goes back to its bot. The rushee seat's path decides your cuts when the
-admin bot makes them. Codes and emails are in Mailpit, http://127.0.0.1:55324.
+what you still need to do and by when, with Pause, Resume, Next and Stop. Next means "go on
+without me": you count as a no-show or non-voter for that step. You can switch seats at any time
+with the view buttons. The seat you leave goes back to its bot, which does whatever that seat still
+had to do in the stage, and the report lists every seat you held. The rushee seat's path decides
+your cuts when the admin bot makes them. Codes and emails are in Mailpit, http://127.0.0.1:55324.
 
 At the end the run compares what every seat did and saw with the database and writes
 `docs/test-rush-report.md` (copies in `.test-rush/`). See tools/test-rush/ for the bots.
