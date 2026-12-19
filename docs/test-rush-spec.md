@@ -59,4 +59,6 @@ To do, in order:
 4. More CLAUDE.md rules as checks: storage privacy, non-UCLA sign-in refused, actives see the active cycle only.
 5. Short runs (30/15) until clean, then three full fast runs with an empty seat (admin, active, rushee), then a rule break in a throwaway copy, then the summary.
 
+Dec 19: steps 1 to 4 are done. A browser script played the person (.test-rush/scratch/seat-play.mts, not committed): it took the rushee seat, registered, switched to active, back to rushee to check in with the code on the bar, voted as active in Round 2, then sat idle. Quick 30/15 run passed, 98 checks. The "no account for that view" error did not come back. The old scripts' "I'm rushing" taps hit the bar's to-do text, not the link.
+
 Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.
