@@ -93,10 +93,10 @@ There were no failures. The suite has no browser tests and no tests for features
 |---|---|---|---|
 | 1. Sign in and wait | Pass | A new active landed on the pending page from all 11 URLs tried. Probes returned only their own profile and member row. After an admin approved them on screen, they reached Home. | |
 | 2. Browse | Pass | **Fixed.** Shows only rushees in the current round, with that event's selfie first. | |
-| 3. Open a profile | Partial | **Built.** Photos, details, attendance, vote totals for closed rounds and pipeline status. | Comments, application, resume and interview scores come with those features. |
+| 3. Open a profile | Partial | **Built.** Photos, details, attendance, vote totals for closed rounds, comments and pipeline status. | Application, resume and interview scores come with those features. |
 | 4. Vote | Pass | **Built.** Voted on a phone screen, changed it, lost signal and saved again. The database refuses everything over budget, after close or for someone not checked in. | |
 | 5. See totals after close | Pass | **Built.** The Vote tab shows totals for closed rounds and nothing while open. `voting.test.ts` covers every role. | |
-| 6. Comment | Not built | No comments table. | All of it. |
+| 6. Comment | Pass | **Built.** On the rushee profile, newest first, with the author's name and the event if added during one. Authors edit and delete their own, admins delete any (logged). `comments.test.ts` checks no rushee, pending member or anon can read one by table, function or count. | |
 | 7. Sign up to interview | Not built | `/interviews` is a 404. | All of it. |
 | 8. Interview and score | Not built | No evaluation tables. | All of it. |
 | 9. Deliberate | Not built | `/deliberation` is a 404. | All of it. |
@@ -111,7 +111,7 @@ There were no failures. The suite has no browser tests and no tests for features
 | 3. Open and close registration | Pass | Worked at desktop width, and a new user was then refused. **Fixed:** the Cycle screen fits a phone, and the switch and Save work by tapping. | |
 | 4. Run the door | Pass | Opened check-in, saw the code and count, changed the code, switched events. **Fixed:** manual check-in by name, and an admin can pick door actives. | |
 | 5. Run voting | Pass | **Built.** Opened and closed a round on the Rounds screen, with a live count of who has voted and no tallies. | |
-| 6. Make the cut | Partial | **Built.** Made Cut 1 with a tie, changed it, then made Cut 2, all at phone size. | Comment count, once comments exist. |
+| 6. Make the cut | Pass | **Built.** Made Cut 1 with a tie, changed it, then made Cut 2, all at phone size. Each row shows its comment count. | |
 | 7. Release | Pass | **Built.** Reviewed and released both cuts at phone size. Double release and retries sent nothing twice. | Send one real release through Resend before launch. |
 | 8. Review applications | Not built | No applications or transcripts. | All of it. |
 | 9. Schedule interviews | Not built | No rooms or slots. | All of it. |

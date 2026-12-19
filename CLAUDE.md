@@ -119,7 +119,7 @@ A past rush leaked a spreadsheet to rushees. Treat every item as a release block
 
 As of Dec 16, 2026. Check the code and `git status` before trusting this list.
 
-**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email. After the Cut 2 release the portal marks the application as open, but the form does not exist yet. `docs/flow-audit.md` has the detail, step by step.
+**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email, and comments on the rushee profile. After the Cut 2 release the portal marks the application as open, but the form does not exist yet. `docs/flow-audit.md` has the detail, step by step.
 
 Must ship before rush, in this order:
 
@@ -130,7 +130,7 @@ Must ship before rush, in this order:
 5. Bid marking and rejection call list
 6. Security review, then a full dry run with real actives at least one week before Round 1
 
-Should ship, in this order, before the dry run if time allows: comments, interview booking and rooms, live deliberation. Evaluation must work even if self booking is not built, with an admin assigning rushees and interviewers to slots by hand.
+Should ship, in this order, before the dry run if time allows: interview booking and rooms, live deliberation. (Comments are done.) Evaluation must work even if self booking is not built, with an admin assigning rushees and interviewers to slots by hand.
 
 After rush: re-rusher badge, CSV export, audit log viewer, retention purge.
 

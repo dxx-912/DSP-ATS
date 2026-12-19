@@ -73,7 +73,8 @@ Tallies come from a security definer function that returns totals only when the 
 ## Comments
 
 **comments**
-- rushee_id, author_member_id, event_id (nullable), body, deleted_at (soft delete)
+- rushee_id, author_member_id, event_id (nullable: set when added while an event is on, by the cycle's clock), body (1 to 1000 characters), created_at, edited_at, deleted_at and deleted_by_member_id (soft delete)
+- Read only by table. Written through `add_comment`, `edit_comment` (author only) and `delete_comment` (author, or any admin, which is logged). `rushee_comments` lists them with the author's name, `comment_counts` counts them per rushee.
 
 ## Applications
 

@@ -44,7 +44,11 @@ async function Cut({ params }: { params: PageProps<"/admin/cuts/[cut]">["params"
     );
   }
 
-  const { data: rushees } = await supabase.from("rushees").select("id, year, registration_photo_path, profiles(full_name)").eq("cycle_id", active.cycle.id);
+  const [{ data: rushees }, { data: counts }] = await Promise.all([
+    supabase.from("rushees").select("id, year, registration_photo_path, profiles(full_name)").eq("cycle_id", active.cycle.id),
+    supabase.rpc("comment_counts"),
+  ]);
+  const commentsOf = new Map((counts ?? []).map((c) => [c.rushee_id, Number(c.comments)]));
   const of = new Map((rushees ?? []).map((r) => [r.id, r]));
   const photos = await signSmallPhotos(supabase, board.map((b) => of.get(b.rushee_id)?.registration_photo_path));
   const rows: BoardRow[] = board
@@ -58,6 +62,7 @@ async function Cut({ params }: { params: PageProps<"/admin/cuts/[cut]">["params"
         score: b.score,
         votes: b.votes as Record<string, number>,
         attended: b.attended,
+        comments: commentsOf.get(b.rushee_id) ?? 0,
       };
     })
     .sort((a, b) => byScore(a, b) || a.name.localeCompare(b.name));

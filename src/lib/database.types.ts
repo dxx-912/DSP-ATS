@@ -51,6 +51,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"comments": {
+                  Row: {
+                    "author_member_id": string,"body": string,"created_at": string,"deleted_at": string | null,"deleted_by_member_id": string | null,"edited_at": string | null,"event_id": string | null,"id": string,"rushee_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_member_id": string,"body": string,"created_at"?: string,"deleted_at"?: string | null,"deleted_by_member_id"?: string | null,"edited_at"?: string | null,"event_id"?: string | null,"id"?: string,"rushee_id": string
+                  }
+                  Update: {
+                    "author_member_id"?: string,"body"?: string,"created_at"?: string,"deleted_at"?: string | null,"deleted_by_member_id"?: string | null,"edited_at"?: string | null,"event_id"?: string | null,"id"?: string,"rushee_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comments_author_member_id_fkey"
+      columns: ["author_member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_deleted_by_member_id_fkey"
+      columns: ["deleted_by_member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: false
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"cut_decisions": {
                   Row: {
                     "advance": boolean,"by_hand": boolean,"created_at": string,"cut_id": string,"rushee_id": string
@@ -477,6 +515,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"add_comment":
+{ Args: { "p_body": string,"p_rushee_id": string }; Returns: string
+                           },
 "approve_member":
 { Args: { "p_member_id": string }; Returns: {
               "approved_at": string | null,
@@ -550,6 +591,11 @@ isOneToOne: false
 "close_voting":
 { Args: { "p_event_id": string }; Returns: undefined
                            },
+"comment_counts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "comments": number,"rushee_id": string
+            }[]
+                           },
 "create_cycle":
 { Args: { "p_name": string }; Returns: {
               "activated_at": string | null,
@@ -598,6 +644,9 @@ isOneToOne: false
 "cut_status":
 { Args: { "p_cut": number }; Returns: string
                            },
+"delete_comment":
+{ Args: { "p_comment_id": string }; Returns: undefined
+                           },
 "delete_test_cycle":
 { Args: { "p_cycle_id": string }; Returns: undefined
                            },
@@ -605,6 +654,9 @@ isOneToOne: false
 { Args: { "p_event_id": string,"p_query": string }; Returns: {
               "checked_in": boolean,"full_name": string,"photo_path": string,"preferred_name": string,"rushee_id": string,"year": string
             }[]
+                           },
+"edit_comment":
+{ Args: { "p_body": string,"p_comment_id": string }; Returns: undefined
                            },
 "event_participation":
 { Args: { "p_event_id": string }; Returns: {
@@ -734,6 +786,11 @@ isOneToOne: false
                            },
 "rotate_check_in_code":
 { Args: { "p_event_id": string }; Returns: undefined
+                           },
+"rushee_comments":
+{ Args: { "p_rushee_id": string }; Returns: {
+              "author_name": string,"body": string,"created_at": string,"edited_at": string,"event_name": string,"id": string,"mine": boolean
+            }[]
                            },
 "set_check_in_open":
 { Args: { "p_event_id": string,"p_open": boolean }; Returns: undefined

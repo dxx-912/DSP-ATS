@@ -7,7 +7,7 @@ import { Avatar, Badge, Button, ErrorText, Input, List, cx, focusRing } from "@/
 import { fromDecisions, planCut } from "@/lib/cuts";
 import { saveCut } from "../actions";
 
-export type BoardRow = { id: string; name: string; year: string; photo: string | null; score: number; votes: Record<string, number>; attended: number[] };
+export type BoardRow = { id: string; name: string; year: string; photo: string | null; score: number; votes: Record<string, number>; attended: number[]; comments: number };
 
 export function CutBoard({ cut, rows, rounds, suggested, saved }: {
   cut: number;
@@ -85,6 +85,7 @@ export function CutBoard({ cut, rows, rounds, suggested, saved }: {
                 <Link href={`/rushees/${row.id}`} prefetch={false} className={cx("rounded text-[15px] leading-snug font-medium break-words", focusRing)}>{row.name}</Link>
                 <p className="tabular mt-0.5 text-xs text-muted">
                   {rounds.map((r) => `R${r}: ${row.votes[r] ?? 0}${row.attended.includes(r) ? "" : " (absent)"}`).join(" · ")}
+                  {row.comments > 0 && ` · ${row.comments} ${row.comments === 1 ? "comment" : "comments"}`}
                 </p>
               </div>
               <span className="tabular shrink-0 text-lg font-semibold" aria-label={`${row.score} votes`}>{row.score}</span>

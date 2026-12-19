@@ -12,6 +12,7 @@ import { signPhotos } from "@/lib/data/photos";
 import { INTERNAL } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, formatEventWhen } from "@/lib/time";
+import { CommentList, NewComment, type CommentRow } from "./comments";
 
 export default function RusheePage(props: PageProps<"/rushees/[id]">) {
   return (
@@ -21,8 +22,8 @@ export default function RusheePage(props: PageProps<"/rushees/[id]">) {
   );
 }
 
-// Everything the app knows about one rushee. Comments, the application and interview
-// scores join this page as they are built. Transcripts never do.
+// Everything the app knows about one rushee. The application and interview scores join
+// this page as they are built. Transcripts never do.
 async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["params"] }) {
   const viewer = await requireMember();
   const admin = isAdmin(viewer);
@@ -41,8 +42,9 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
   if (!rushee) notFound();
 
   const closed = active.events.filter((e) => e.voting_enabled && e.voting_state === "closed");
-  const [{ data: checkIns }, totals] = await Promise.all([
+  const [{ data: checkIns }, { data: commentData }, totals] = await Promise.all([
     supabase.from("check_ins").select("event_id, method, photo_path, created_at").eq("rushee_id", rushee.id),
+    supabase.rpc("rushee_comments", { p_rushee_id: rushee.id }),
     // The database returns totals for closed rounds only.
     Promise.all(
       closed.map((e) =>
@@ -51,6 +53,7 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
     ).then((pairs) => new Map(pairs)),
   ]);
 
+  const comments = (commentData ?? []) as CommentRow[];
   const checkInOf = new Map((checkIns ?? []).map((c) => [c.event_id, c]));
   const pipeline = rushee.rushee_pipeline;
   const round = currentRound(active.events, active.now, pipeline ? [pipeline] : []);
@@ -140,6 +143,13 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
             })}
           </List>
           <p className="mt-2 text-xs text-muted">Vote totals show after a round closes.</p>
+        </Section>
+
+        <Section title="Comments" count={comments.length}>
+          <div className="space-y-4">
+            <NewComment rusheeId={rushee.id} />
+            <CommentList comments={comments} rusheeId={rushee.id} admin={admin} />
+          </div>
         </Section>
 
         <Section title="Contact">
