@@ -69,3 +69,56 @@ Hand-off runs, Dec 19 (200/78, fast, empty seat). Reports kept in .test-rush/200
 Rule-break proof, Dec 19: a copy of the code (not committed, in a temp folder) had the portal read the internal pipeline with the service role and show "Early look: not this time" after a cut was saved, and the email subject say "congratulations". A 30/15 run failed with exactly six checks: "Cut before release" at both cuts, and the email subject and hint checks at both releases. The proof found two test tool bugs, now fixed: the hint check missed word forms like "congratulations", and the audit check read only the first 1000 log rows. A clean 30/15 run after the fixes passed, 93 checks.
 
 Sign-in limits: local Auth does not enforce `sign_in_sign_ups` (283 sign-ins in about a minute worked), so the run changes nothing and stops if a sign-in is rate limited.
+
+---
+
+# Day by day spec (Dec 19, 2026)
+
+The second spec Daniel gave, saved verbatim.
+
+---
+
+Add two buttons to test cycles, on the Testing screen and on the test rush bar, plus a seat choice for each day. Read CLAUDE.md and docs/test-rush-spec.md first, and reuse the test rush bots.
+
+First, build comments (notes), since the bots need them:
+- Follow the Active flow and Comments rules in CLAUDE.md: any active can comment on any rushee in the current cycle, with their name shown, and can edit or delete their own. Admins can delete any.
+- Show them on the rushee profile, newest first, tagged to the event if added during one. The box says "Visible to all actives. Keep it professional."
+- Rushees can never read them, by any route. Add tests.
+
+Seat for the day:
+- Each day I pick one seat: admin, active or rushee. I play it through the normal app with the view switch.
+- The seat locks for that day. The view switch cannot change it until I press Next day. It can be different every day.
+- Bots play the other two roles. Other people in my own role are still bots: if I am an active, the other actives are bots. If I am a rushee, the other rushees are bots. Bots never act for me.
+- When I am a rushee, keep the path choice from the test rush (bid track, cut at Cut 1, cut at Cut 2, or let the votes decide), set once per cycle.
+
+Button 1, "Run today": Plays out the day's event with the bots, in three parts the bar shows as it goes: 1. Before: check-in opens and rushees check in, with code and selfie in Rounds 1 to 3, including late arrivals and mistakes. 2. During: actives write short, professional, fictional notes on rushees they met. 3. After: voting opens, actives vote, and voting closes.
+- If I am admin, nothing opens or closes until I do it on the admin screens. The bar says what I need to do next, and the bots react when I do it.
+- If I am an active or a rushee, the admin bot opens and closes everything. It waits for my part, up to a deadline shown on the bar, then goes on without me.
+- Skip parts that do not apply. Aftermath has check-in only. On a day with no event, do nothing and say so.
+- Running it twice the same day adds nothing new.
+
+Button 2, "Next day": Moves the test cycle's simulated time to 9 AM the next day, closes anything still open, unlocks the seat and asks me to pick the next one. Does not cut or release. If a cut is due before the next event, the bar says so. If I pick admin that day, I make it on the admin screens. Otherwise the admin bot makes and releases it when I press Run today, before check-in. Refuse to go past Bid Interviews for now, and never go backwards.
+
+Rules: Bots use only their own permissions, as the test rush does. Local Supabase only. Add both buttons to the test rush checks, so votes, check-ins and notes are compared with the database, and the report lists my seat each day. Test it on a 30 rushee and 15 active cycle from Registration to Aftermath, three times: admin every day, active every day, and a mix where the seat changes each day. Commit in small steps, update the spec and CLAUDE.md, then stop and summarize.
+
+---
+
+## Day by day progress (Dec 19, 2026)
+
+Done:
+- Comments on the rushee profile (table `comments`, functions `add_comment`, `edit_comment`, `delete_comment`, `rushee_comments`, `comment_counts`), with RLS tests in `tests/rls/comments.test.ts`. The cut board shows each rushee's comment count.
+- Day by day runs: "How to play: Day by day" on the Testing screen. Days run from the day before Round 1 (Registration) to Bid Interviews. The seat lock, Run today and Next day are enforced by `test_run_command` in the database (tests in `tests/rls/test-rush-days.test.ts`), and the view switch refuses another seat while it is locked.
+- The day's day 1 is Registration. Event days play Cut and release (when due), Before, During and After. Aftermath stops after check-in. Bid Interviews says it is not in the test rush yet. Run today twice adds nothing, and the check proves it.
+- Checks: notes against the database (edits, deletes, event tags, nothing stray), each day's seat (no admin bot step on an admin day, no bot step for the seat persona on an active or rushee day), the clock never going back. The report has a table of days with the seat and what was played.
+
+Runs, Dec 19, 30 rushees and 15 actives, quick, a browser script playing the person at phone size through the normal screens (.test-rush/scratch/days-play.mts, not committed):
+- Admin every day: passed, 100 checks. Run again with cuts that really cut (Cut 1 kept 10 of 30, Cut 2 kept 5, the person's rushee kept in by hand): passed, 99 checks.
+- Active every day (path: votes decide): passed, 105 checks.
+- Mix (rushee, admin, active, admin, rushee; bid track): passed, 107 checks.
+
+App problems the runs found, fixed:
+- In admin view of a test cycle the Cycle screen listed only real cycles, so the test cycle's registration could not be opened there.
+- After Next day the view switch stayed locked until a page reload. The bar now reloads the page when the day or seat changes.
+- The cut to-do named the rushee seat by the bot's planned name, not the name the person registered with.
+
+Not done: Bid Interviews and later days, since applications and interviews are not built.

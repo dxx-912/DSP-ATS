@@ -119,7 +119,7 @@ A past rush leaked a spreadsheet to rushees. Treat every item as a release block
 
 As of Dec 16, 2026. Check the code and `git status` before trusting this list.
 
-**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email, and comments on the rushee profile. After the Cut 2 release the portal marks the application as open, but the form does not exist yet. `docs/flow-audit.md` has the detail, step by step.
+**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email, and comments on the rushee profile. The test rush (`pnpm test-rush`, spec in `docs/test-rush-spec.md`) plays a whole rush with bots, or day by day with Run today and Next day and a seat locked per day. After the Cut 2 release the portal marks the application as open, but the form does not exist yet. `docs/flow-audit.md` has the detail, step by step.
 
 Must ship before rush, in this order:
 

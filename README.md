@@ -72,6 +72,14 @@ with the view buttons. The seat you leave goes back to its bot, which does whate
 had to do in the stage, and the report lists every seat you held. The rushee seat's path decides
 your cuts when the admin bot makes them. Codes and emails are in Mailpit, http://127.0.0.1:55324.
 
+**Day by day.** On the Testing screen choose "How to play: Day by day". Each day, pick your seat
+with the view buttons: it locks until Next day. **Run today** plays the day's event with the bots:
+check-in, then actives writing notes, then voting. As admin you open and close everything on the
+admin screens and the bar says what is next. In the other seats the admin bot does it and waits for
+your part up to the deadline on the bar. **Next day** moves the clock to 9 AM the next day and
+closes what is open. A due cut is made on Run today, by you as admin or by the admin bot. Runs go
+from Registration to Aftermath for now. Same from the command line: `pnpm test-rush --days`.
+
 At the end the run compares what every seat did and saw with the database and writes
 `docs/test-rush-report.md` (copies in `.test-rush/`). See tools/test-rush/ for the bots.
 
