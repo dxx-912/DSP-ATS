@@ -10,6 +10,7 @@ import { sendReleaseEmails } from "@/lib/email/release-emails";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { STAGES, TEST_VIEWS, VIEW_PERSONA, createSchema, type Stage, type TestView } from "@/lib/test-cycles/config";
+import { SEAT_PERSONA } from "@/lib/test-rush/config";
 import { populate, removeTestPhotos, setStage, simulateLive } from "@/lib/test-cycles/engine";
 import { enterPersona, hasReturnSession, leavePersona, setTestModeCookie } from "@/lib/test-cycles/session";
 
@@ -142,6 +143,15 @@ export async function switchTestView(cycleId: string, view: TestView): Promise<F
   };
   const supabase = await createClient();
 
+  // During a test rush the view is your seat. Switching it hands the seat you leave back
+  // to its bot, and the run carries on.
+  // A run's cycle keeps its seat personas after the run ends, so you can still look around.
+  const { data: run } = await supabase.from("test_runs").select("id, status").eq("cycle_id", id).maybeSingle();
+  if (run && (run.status === "starting" || run.status === "running")) {
+    const { error } = await supabase.rpc("test_run_command", { p_run_id: run.id, p_command: "seat", p_seat: to });
+    if (error) return fail(friendly(error.message));
+  }
+
   if (to === "admin") {
     const { error } = await supabase.rpc("set_test_focus", { p_cycle_id: id });
     if (error) return fail(friendly(error.message));
@@ -154,7 +164,7 @@ export async function switchTestView(cycleId: string, view: TestView): Promise<F
     .from("test_personas")
     .select("user_id")
     .eq("cycle_id", id)
-    .eq("persona_key", VIEW_PERSONA[to])
+    .eq("persona_key", run ? SEAT_PERSONA[to] : VIEW_PERSONA[to])
     .maybeSingle();
   if (!persona?.user_id) return fail("This test cycle has no account for that view.");
   const error = await enterPersona(persona.user_id);

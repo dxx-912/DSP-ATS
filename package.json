@@ -15,7 +15,8 @@
     "db:reset": "supabase db reset && tsx scripts/seed.ts",
     "seed": "tsx scripts/seed.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "check:bundle": "bash scripts/check-client-bundle.sh"
+    "check:bundle": "bash scripts/check-client-bundle.sh",
+    "test-rush": "node --require ./tools/test-rush/server-only-stub.cjs --import tsx tools/test-rush/cli.ts"
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",

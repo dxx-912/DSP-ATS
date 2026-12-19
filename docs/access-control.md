@@ -87,8 +87,14 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 - Only real admins can create, advance, simulate, delete, enter a persona (act-as) or turn on admin view. Each is a database function that writes audit_log before the server's service role engine runs.
 - Act-as: the admin's own session is set aside in an httpOnly cookie, a persona session is minted on the server, and "Exit testing" restores the saved session. The Admin, Active and Rushee view buttons do the same steps: they restore the admin session first, then turn on admin view or enter a persona, so every switch is checked and logged as the admin.
 - Active personas use real names from the public chapter site (src/lib/test-cycles/roster.ts, server only). They are still `@dsp.test` accounts, not linked to the real person's account. Nothing but the name, NIB status and e-board position is real. Rushees are always generated.
-- Test personas are hidden from the Members page and the pending count.
+- Test personas are hidden from the Members page and the pending count, except in admin view of a test cycle, where the Members page and the pending count show that cycle's personas only, with a note saying so.
 - Test cycles run on the rush dates (January 11 to 15, 2027) with a simulated "now" in `test_config.now`. `private.cycle_now()` and `getActiveCycle()` both use it. Real cycles always use real time.
+
+## Test rush
+
+- A test rush (`pnpm test-rush`, tools/test-rush) plays a whole rush on its own test cycle, with bots in every seat but the one a real admin takes through the view switch. It runs only against local Supabase and Mailpit and refuses any other host. The control bar and the Testing screen section only appear when the app's Supabase URL is local.
+- `test_runs` and `test_run_screens` are readable by real admins only. They are written by the runner (service role) and by `request_test_run`, `test_run_command` and `record_test_screen`, which check the caller. `record_test_screen` stores what the person in the seat saw, so the run can check that a rushee or active screen showed only what that role may see.
+- Bots sign in with their own `@dsp.test` email code from Mailpit and act through the same server actions, routes and database functions as people, with their own session. The admin bot is a local only real admin account, `rush.bot.admin@g.ucla.edu`, because personas can never be admins. The service role only reserves persona emails, links each new account to its persona, moves the test clock and reads at the end to compare.
 
 ## Voting
 

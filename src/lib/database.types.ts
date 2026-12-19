@@ -353,6 +353,46 @@ isOneToOne: true
       referencedColumns: ["user_id"]
     }
                   ]
+                },"test_run_screens": {
+                  Row: {
+                    "body": string,"created_at": string,"id": number,"path": string,"run_id": string,"user_id": string,"view": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"id"?: never,"path": string,"run_id": string,"user_id": string,"view": string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"id"?: never,"path"?: string,"run_id"?: string,"user_id"?: string,"view"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "test_run_screens_run_id_fkey"
+      columns: ["run_id"]
+isOneToOne: false
+      referencedRelation: "test_runs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"test_runs": {
+                  Row: {
+                    "actives": number,"bots_acted": number,"bots_total": number,"created_at": string,"cycle_id": string | null,"deadline": string | null,"empty_seat": boolean,"finished_at": string | null,"happening": string | null,"heartbeat_at": string | null,"id": string,"next_count": number,"pace": string,"path": string,"paused": boolean,"requested_by": string | null,"result_summary": string | null,"rushees": number,"seat": string,"seed": number,"stage": string | null,"status": string,"step": string | null,"stop_requested": boolean,"todo": string | null,"updated_at": string,"waiting_for_next": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actives": number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cycle_id"?: string | null,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"next_count"?: number,"pace": string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"rushees": number,"seat": string,"seed": number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
+                  }
+                  Update: {
+                    "actives"?: number,"bots_acted"?: number,"bots_total"?: number,"created_at"?: string,"cycle_id"?: string | null,"deadline"?: string | null,"empty_seat"?: boolean,"finished_at"?: string | null,"happening"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"next_count"?: number,"pace"?: string,"path"?: string,"paused"?: boolean,"requested_by"?: string | null,"result_summary"?: string | null,"rushees"?: number,"seat"?: string,"seed"?: number,"stage"?: string | null,"status"?: string,"step"?: string | null,"stop_requested"?: boolean,"todo"?: string | null,"updated_at"?: string,"waiting_for_next"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "test_runs_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: true
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"vote_ballots": {
                   Row: {
                     "created_at": string,"event_id": string,"revision": number,"save_id": string | null,"updated_at": string,"voted": boolean,"voter_member_id": string
@@ -605,11 +645,19 @@ isOneToOne: false
               "cycle_id": string,"cycle_name": string,"mode": string,"persona_kind": Database["public"]['Enums']["test_persona_kind"],"persona_label": string
             }[]
                            },
+"my_test_run":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "bots_acted": number,"bots_total": number,"cycle_id": string,"deadline": string,"happening": string,"heartbeat_at": string,"id": string,"pace": string,"path": string,"paused": boolean,"result_summary": string,"seat": string,"stage": string,"status": string,"step": string,"todo": string,"waiting_for_next": boolean
+            }[]
+                           },
 "open_voting":
 { Args: { "p_event_id": string }; Returns: undefined
                            },
 "readable_photos":
 { Args: { "p_paths": (string)[] }; Returns: string[]
+                           },
+"record_test_screen":
+{ Args: { "p_body": string,"p_path": string }; Returns: undefined
                            },
 "register_rushee":
 { Args: { "p_full_name": string,"p_major": string,"p_phone": string,"p_preferred_name": string,"p_pronouns": string,"p_year": string }; Returns: {
@@ -655,6 +703,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"request_test_run":
+{ Args: { "p_actives": number,"p_empty_seat"?: boolean,"p_pace": string,"p_path": string,"p_rushees": number,"p_seat": string,"p_seed": number }; Returns: string
+                           },
 "retry_release_emails":
 { Args: { "p_cut_id": string }; Returns: number
                            },
@@ -759,6 +810,17 @@ isOneToOne: false
 "test_cycle_scores":
 { Args: { "p_cut": number,"p_cycle_id": string }; Returns: {
               "rushee_id": string,"score": number
+            }[]
+                           },
+"test_run_command":
+{ Args: { "p_command": string,"p_run_id": string,"p_seat"?: string }; Returns: undefined
+                           },
+"test_rush_heartbeat":
+{ Args: { "p_app_url": string }; Returns: undefined
+                           },
+"test_rush_runner":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "app_url": string,"heartbeat_at": string,"listening": boolean
             }[]
                            },
 "undo_check_in":

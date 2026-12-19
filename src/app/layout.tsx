@@ -2,6 +2,7 @@ import { Suspense, lazy } from "react";
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 import { TestBanner } from "@/components/test-banner";
+import { TestRushBar } from "@/components/test-rush-bar";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -37,6 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <Suspense>
           <TestBanner />
+        </Suspense>
+        <Suspense>
+          <TestRushBar />
         </Suspense>
         {children}
         {DevSwitcher && (

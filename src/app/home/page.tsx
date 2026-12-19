@@ -56,7 +56,10 @@ async function Home() {
       ),
     ).then((pairs) => new Map(pairs)),
     admin
-      ? supabase.from("members").select("id, profiles!inner(is_test)", { count: "exact", head: true }).eq("status", "pending").eq("profiles.is_test", false).then((r) => r.count ?? 0)
+      ? (cycle.is_test
+          ? supabase.from("members").select("id, profiles!inner(is_test, test_personas!inner(cycle_id))", { count: "exact", head: true }).eq("status", "pending").eq("profiles.test_personas.cycle_id", cycle.id)
+          : supabase.from("members").select("id, profiles!inner(is_test)", { count: "exact", head: true }).eq("status", "pending").eq("profiles.is_test", false)
+        ).then((r) => r.count ?? 0)
       : Promise.resolve(0),
     featured && admin
       ? supabase.rpc("event_participation", { p_event_id: featured.id }).then((r) => r.data?.[0] ?? null)

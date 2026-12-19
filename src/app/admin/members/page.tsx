@@ -3,6 +3,7 @@ import { UserCheck } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { Avatar, Badge, EmptyState, List, Loading, Muted, Page, Section } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
+import { getActiveCycle } from "@/lib/data/cycle";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/time";
 import { ManageMember, PendingActions } from "./row-actions";
@@ -30,12 +31,15 @@ const nameOf = (m: Row) => m.profiles?.full_name || m.profiles?.email || "Unknow
 async function Members() {
   const viewer = await requireAdmin();
   const supabase = await createClient();
-  const { data, error } = await supabase
+  // In admin view of a test cycle, its personas are the members. Otherwise real people only.
+  const testCycle = await getActiveCycle(supabase).then((a) => (a?.cycle.is_test ? a.cycle : null));
+  const query = supabase
     .from("members")
-    .select("id, user_id, role, status, is_new_initiate, created_at, profiles!inner(full_name, preferred_name, email)")
-    .eq("profiles.is_test", false) // test personas are managed on the test cycles page
+    .select(`id, user_id, role, status, is_new_initiate, created_at, profiles!inner(full_name, preferred_name, email${testCycle ? ", test_personas!inner(cycle_id)" : ""})`)
+    .eq("profiles.is_test", Boolean(testCycle))
     .order("created_at", { ascending: true });
-  const members = (data ?? []) as Row[];
+  const { data, error } = await (testCycle ? query.eq("profiles.test_personas.cycle_id", testCycle.id) : query);
+  const members = (data ?? []) as unknown as Row[];
 
   const pending = members.filter((m) => m.status === "pending");
   const approved = members
@@ -53,6 +57,11 @@ async function Members() {
         title="Members"
         description={`${approved.length} approved · ${admins} admins · ${initiates} new initiates`}
       >
+        {testCycle && (
+          <p className="mb-5 rounded-xl bg-gold-soft px-4 py-3 text-sm text-gold-ink">
+            These are the members of the test cycle {testCycle.name}. Exit testing to see real members.
+          </p>
+        )}
         {error && <Muted>Could not load members</Muted>}
 
         <Section title="Waiting for approval" count={pending.length}>

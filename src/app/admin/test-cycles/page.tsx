@@ -8,7 +8,11 @@ import { requireAdmin } from "@/lib/auth/viewer";
 import { EVENT_COLUMNS, type CycleEvent } from "@/lib/data/cycle";
 import { createClient } from "@/lib/supabase/server";
 import { FIXED_PERSONAS, STAGE_INFO, readConfig, type PersonaKind } from "@/lib/test-cycles/config";
+import { PACE_LABEL, PATH_LABEL, SEAT_LABEL, type Pace, type RusheePath, type Seat } from "@/lib/test-rush/config";
+import { testRushEnabled } from "@/lib/test-rush/server";
+import { formatDateTime } from "@/lib/time";
 import { CreateTestCycleForm, CycleControls, ViewAsButton } from "./controls";
+import { StartRushForm, StopRunButton } from "./rush-controls";
 
 // Creating a large test cycle makes hundreds of accounts. Give the action room.
 export const maxDuration = 300;
@@ -76,6 +80,49 @@ function PersonaItem({ p }: { p: PersonaRow }) {
   );
 }
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+// A whole rush played by bots, with one seat for you. Local Supabase only.
+async function TestRush({ supabase }: { supabase: Supabase }) {
+  if (!testRushEnabled()) return null;
+  const [{ data: runner }, { data: runs }] = await Promise.all([
+    supabase.rpc("test_rush_runner"),
+    supabase.from("test_runs").select("*").order("created_at", { ascending: false }).limit(1),
+  ]);
+  const r = runner?.[0];
+  const listening = Boolean(r?.listening);
+  const run = runs?.[0];
+  const live = run && ["requested", "starting", "running", "checking"].includes(run.status);
+
+  return (
+    <Section title="Test rush">
+      <p className="mb-2 text-sm text-muted">
+        A whole rush with bots in every other seat. Take your seat with the view buttons above once the run has its cycle.
+        {listening ? <> The runner is listening. Use the app at <span className="font-medium text-foreground">{r!.app_url}</span>.</> : <> Start the runner first with <code className="rounded bg-surface-2 px-1">pnpm test-rush</code>.</>}
+      </p>
+      {run && (
+        <Card className="mb-3" data-test-run={run.status}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{SEAT_LABEL[run.seat as Seat]} seat{run.empty_seat ? ", left empty" : ""}</span>
+                <Badge tone={run.status === "passed" ? "success" : run.status === "failed" || run.status === "error" ? "danger" : live ? "gold" : "neutral"} dot pulse={Boolean(live)}>{run.status}</Badge>
+              </div>
+              <p className="mt-0.5 text-sm text-muted">
+                {run.seat === "rushee" ? `${PATH_LABEL[run.path as RusheePath]}. ` : ""}{PACE_LABEL[run.pace as Pace]}. {run.rushees} rushees, {run.actives} actives, seed {run.seed}.
+              </p>
+              <p className="mt-1 text-sm">{run.stage ? `${run.stage}: ` : ""}{run.result_summary ?? run.happening}</p>
+              <p className="tabular mt-0.5 text-xs text-subtle">Started {formatDateTime(run.created_at)}{run.finished_at ? `, finished ${formatDateTime(run.finished_at)}. Report in docs/test-rush-report.md` : ""}</p>
+            </div>
+            {live && <StopRunButton runId={run.id} />}
+          </div>
+        </Card>
+      )}
+      {!live && <Card><StartRushForm /></Card>}
+    </Section>
+  );
+}
+
 async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/test-cycles">["searchParams"] }) {
   await requireAdmin();
   const { id } = await searchParams;
@@ -98,6 +145,7 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
       <>
         {header}
         <Page size="wide" title="Test cycles" description={description}>
+          <TestRush supabase={supabase} />
           <EmptyState icon={<FlaskConical className="size-5" aria-hidden />} title="No test cycles yet">
             Create one with fake rushees and the real list of actives, starting at any point in rush.
           </EmptyState>
@@ -110,6 +158,7 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
   }
 
   const config = readConfig(selected.test_config);
+  const isRun = Boolean((selected.test_config as { run?: string } | null)?.run);
   const stage = STAGE_INFO[config.stage];
 
   const [{ data: personaData }, { data: eventData }] = await Promise.all([
@@ -134,7 +183,8 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
       ])
     : [null, null];
 
-  const fixedOrder = new Map(FIXED_PERSONAS.map((p, i) => [p.key, i]));
+  // Test rush seats come first.
+  const fixedOrder = new Map(["you-rushee", "you-active", ...FIXED_PERSONAS.map((p) => p.key)].map((k, i) => [k, i]));
   const fixed = personas.filter((p) => p.persona_key && fixedOrder.has(p.persona_key));
   const bulkActives = personas.filter((p) => !p.persona_key && p.kind === "active");
   const bulkRushees = personas.filter((p) => !p.persona_key && p.kind === "rushee");
@@ -146,6 +196,7 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
     <>
       {header}
       <Page size="wide" title="Test cycles" description={description}>
+        <TestRush supabase={supabase} />
         <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
           {list.map((c) => (
             <Link
@@ -185,7 +236,11 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
               <p className="tabular mt-0.5 text-xs text-subtle">Seed {config.seed}</p>
             </div>
           </div>
-          <CycleControls cycleId={selected.id} stage={config.stage} />
+          {isRun ? (
+            <p className="text-sm text-muted">A test rush runs this cycle. Use the control bar to pause it or step through it.</p>
+          ) : (
+            <CycleControls cycleId={selected.id} stage={config.stage} />
+          )}
         </Card>
 
         <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-4">

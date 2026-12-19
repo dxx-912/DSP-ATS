@@ -17,7 +17,7 @@ export async function TestBanner() {
   if (!ctx) return null;
 
   return (
-    <div className="border-b border-gold/40 bg-gold-soft text-gold-ink">
+    <div data-test-chrome className="border-b border-gold/40 bg-gold-soft text-gold-ink">
       <div className="mx-auto max-w-4xl space-y-2 px-4 py-2.5 text-sm">
         <div className="flex items-center gap-2">
           <FlaskConical className="size-4 shrink-0" aria-hidden />

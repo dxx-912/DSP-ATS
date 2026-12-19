@@ -48,6 +48,31 @@ for a clean demo.
 | `pnpm typecheck`, `pnpm lint` | |
 | `pnpm build && pnpm check:bundle` | Build, then fail if any secret is in the browser bundle |
 
+## Test rush
+
+A whole rush, registration through Aftermath, with bots in every seat but yours. Local
+Supabase and Mailpit only: the runner refuses any other host.
+
+```bash
+pnpm test-rush                                   # serve the app on :3120, then start runs from Testing
+pnpm test-rush --seat rushee --path bid          # or start one run now
+pnpm test-rush --seat active --pace step
+pnpm test-rush --seat admin --empty-seat         # nobody in the seat: a no-show admin, bots carry on
+```
+
+Options: `--seat admin|active|rushee`, `--path bid|cut1|cut2|votes` (rushee seat), `--pace real|fast|step`,
+`--seed`, `--rushees` (200), `--actives` (78), `--empty-seat`, `--port`, `--no-build`, `--reuse-app`.
+
+The runner makes a production build with local keys, serves it on http://localhost:3120 and makes a
+new test cycle for the run. Sign in there as an admin, open **Testing** and use the Admin, Active or
+Rushee view button to take your seat. A bar on every screen shows the stage, what the bots are doing,
+what you still need to do and by when, with Pause, Resume and Next. You can switch seats between
+stages; the seat you leave goes back to its bot. The rushee seat's path decides your cuts when the
+admin bot makes them. Codes and emails are in Mailpit, http://127.0.0.1:55324.
+
+At the end the run compares what every seat did and saw with the database and writes
+`docs/test-rush-report.md` (copies in `.test-rush/`). See tools/test-rush/ for the bots.
+
 ## Rules for new tables
 
 1. Write a migration in `supabase/migrations/`.

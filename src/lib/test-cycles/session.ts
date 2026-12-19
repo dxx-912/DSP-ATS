@@ -1,5 +1,8 @@
 import "server-only";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import type { Database } from "@/lib/database.types";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -86,4 +89,30 @@ export async function leavePersona(): Promise<boolean> {
   const { data: ctx } = await supabase.rpc("my_test_context");
   if (ctx?.length) store.set(TEST_MODE_COOKIE, "1", cookieOptions);
   return true;
+}
+
+// The admin whose session was put aside when they stepped into a persona, as a client
+// that acts as them. For test tools that a real admin uses from inside a persona, such as
+// the test rush control bar. The database still checks the role on every call.
+// Server actions only: a refreshed session is written back to the cookie.
+export async function savedAdminClient() {
+  const store = await cookies();
+  const raw = store.get(RETURN_COOKIE)?.value;
+  if (!raw) return null;
+  let saved: { a?: string; r?: string };
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!saved.a || !saved.r) return null;
+  const client = createSupabaseClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await client.auth.setSession({ access_token: saved.a, refresh_token: saved.r });
+  if (error || !data.session) return null;
+  if (data.session.access_token !== saved.a) {
+    store.set(RETURN_COOKIE, JSON.stringify({ a: data.session.access_token, r: data.session.refresh_token }), cookieOptions);
+  }
+  return client;
 }
