@@ -215,7 +215,8 @@ export async function runChecks(w: World) {
 
   // ---- Emails: one per rushee per release, the same for everyone, no result in it.
   const { data: emailLog } = await svc.from("email_log").select("cut_id, rushee_id, status, to_email").eq("cycle_id", w.cycleId);
-  const DECISION = /\b(moving on|moving forward|not moving|invited|invite|congrat|sorry|unfortunately|advance|cut|reject|bid|accepted|application (is )?open|next round|selected)\b/i;
+  // Word stems, so "congratulations", "invitation" and "advancing" count as well.
+  const DECISION = /\b(moving on|moving forward|not moving|invit\w*|congrat\w*|sorry|unfortunate\w*|advanc\w*|cuts?|reject\w*|bids?|accept\w*|application (is )?open|next (round|event)|select\w*|made it|did not make|not this time|good news|bad news)\b/i;
   const emailOf = new Map(rusheeBots(w).filter((b) => b.rusheeId).map((b) => [b.rusheeId!, b.email]));
   for (const n of [1, 2] as const) {
     const mails = ledger.emails.get(n) ?? [];
