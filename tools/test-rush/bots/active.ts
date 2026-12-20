@@ -1,6 +1,7 @@
 // An active bot: asks for access, waits for approval, votes, browses and reads totals.
 // Votes go through /api/votes, the route the vote screen uses.
 import { randomUUID } from "node:crypto";
+import { CUTS } from "@/lib/data/cuts";
 import { unit } from "../plan";
 import { did, problem, saw, type Bot, type World } from "../world";
 import * as phone from "./browser";
@@ -28,7 +29,7 @@ export async function requestAccess(w: World, b: Bot) {
   return ok;
 }
 
-// A pending member sees their own pending status and no rushee data, anywhere.
+// A member who is not approved (pending or revoked) sees their own status and no rushee data, anywhere.
 export async function pendingProbe(w: World, b: Bot) {
   const tables = ["rushees", "rushee_pipeline", "rushee_releases", "check_ins", "votes", "cuts", "cut_decisions", "door_actives"] as const;
   const leaks: string[] = [];
@@ -50,7 +51,7 @@ export async function pendingProbe(w: World, b: Bot) {
   }
   const pending = await b.session.page("pending", "/pending");
   saw(w, b, "pending_probe", { leaks, pages, pendingPage: pending.status === 200 && /pending|approv/i.test(pending.text) });
-  if (leaks.length) problem(w, "Members", `A pending member could read rushee data: ${leaks.join(", ")}`);
+  if (leaks.length) problem(w, "Members", `A member who is not approved could read rushee data: ${leaks.join(", ")}`);
   return leaks.length === 0;
 }
 
@@ -76,13 +77,41 @@ export async function votable(b: Bot, event: { id: string; round: number }) {
     .map((r) => ({ id: r.id, name: r.profiles?.full_name ?? "" }));
 }
 
-// How much this active likes each rushee: how strong they are, plus their own taste.
-export function pick(w: World, b: Bot, round: number, candidates: { id: string; name: string }[], quality: Map<string, number>, budget: number, salt = ""): Ballot {
-  const ranked = candidates
-    .map((c) => ({ ...c, score: (quality.get(c.id) ?? 0.3) + (unit(w.seed, "taste", b.person.sort, c.id, salt) - 0.5) * 0.45 }))
+// How many advance after a voting round: Rounds 1 and 2 feed Cut 1, Round 3 feeds Cut 2.
+export const advanceAfter = (round: number) => (round <= 2 ? CUTS[1].suggested : CUTS[2].suggested);
+
+// Who this active votes for. Like a real active, they only vote for people they talked to
+// that night: a handful of the room, more often the strong ones, who stand out. Among those
+// they go by how strong each one is plus their own taste. They know about how many advance
+// (90 at Cut 1, 40 at Cut 2), so with a wide cut they spread their votes more than they stack them.
+// `earlier` is the totals of an earlier round that counts toward the same cut (Round 1 when
+// voting in Round 2): someone near the top of it is safe, so the active helps someone they
+// liked who is outside the line instead.
+export function pick(w: World, b: Bot, round: number, candidates: { id: string; name: string }[], quality: Map<string, number>, budget: number, salt = "", earlier?: Map<string, number>): Ballot {
+  if (!candidates.length) return {};
+  const target = advanceAfter(round);
+  const standing = new Map([...(earlier ?? [])].filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([id], i) => [id, i]));
+  const nudge = (id: string) => {
+    if (!earlier?.size) return 0;
+    const at = standing.get(id);
+    if (at !== undefined && at < target / 3) return -0.4;
+    return at === undefined || at >= target ? 0.1 : 0;
+  };
+  const q = (id: string) => quality.get(id) ?? 0.3;
+  // Whom they met does not change when they change their mind (salt), only how they weigh them.
+  const social = 7 + 8 * unit(w.seed, "social", b.person.sort);
+  const met = candidates.filter((c) => unit(w.seed, "met", round, b.person.sort, c.id) < (social / candidates.length) * (0.75 + 0.5 * q(c.id)));
+  if (met.length < budget) {
+    const rest = candidates.filter((c) => !met.includes(c)).sort((x, y) => unit(w.seed, "met", round, b.person.sort, x.id) - unit(w.seed, "met", round, b.person.sort, y.id));
+    met.push(...rest.slice(0, budget - met.length));
+  }
+  const ranked = met
+    .map((c) => ({ ...c, score: q(c.id) + nudge(c.id) + (unit(w.seed, "taste", b.person.sort, c.id, salt) - 0.5) * 0.9 }))
     .sort((a, b2) => b2.score - a.score);
+  // The wider the cut, the more they spread: about half the room advances, so most give 1, 1, 1.
+  const spread = Math.min(0.85, Math.max(0.4, (target / candidates.length) * 1.7));
   const u = unit(w.seed, "split", round, b.person.sort, salt);
-  const split = u < 0.15 ? [budget] : u < 0.45 ? [budget - 1, 1] : Array.from({ length: budget }, () => 1);
+  const split = u < spread ? Array.from({ length: budget }, () => 1) : u < spread + (1 - spread) * 0.7 ? [budget - 1, 1] : [budget];
   const ballot: Ballot = {};
   split.forEach((n, i) => {
     if (ranked[i] && n > 0) ballot[ranked[i].id] = n;

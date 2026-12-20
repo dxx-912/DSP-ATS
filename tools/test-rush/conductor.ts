@@ -34,6 +34,8 @@ export type Ledger = {
   parts: { key: string; seat: Exclude<Seat, "admin">; by: "you" | "bot" | "missed"; at: number }[];
   stageStarted: Map<string, number>;
   votingOpen: Map<number, { from: number; to?: number }>;
+  // Totals per round once voting closes, as actives see them: Round 2 votes are cast knowing Round 1's.
+  totals: Map<number, Map<string, number>>;
 };
 
 export const ledger: Ledger = {
@@ -43,6 +45,7 @@ export const ledger: Ledger = {
   cuts: new Map(),
   emails: new Map(),
   exceptions: [],
+  totals: new Map(),
   closedLate: [],
   seatMissed: [],
   seatLeft: [],
@@ -290,9 +293,20 @@ export async function registration(w: World) {
   const approvedBots = activeBots(w).filter((b) => b.memberId).length;
   const askedBots = activeBots(w).filter((b) => b.did.some((d) => d.kind === "request_access" && d.ok)).length;
   check(w, "Members", `Every active who asked was approved (${approvedBots} of ${askedBots})`, who === "you" || approvedBots >= askedBots);
-  const strangersIn = members.filter((m) => strangerIds.has(m.user_id) && m.status === "approved").length;
-  check(w, "Members", "Nobody outside the chapter was approved", strangersIn === 0);
-  for (const s of strangers) await guarded(w, "revoked member probe", () => Act.pendingProbe(w, s));
+  const approvedIds = new Set(members.filter((m) => m.status === "approved").map((m) => m.user_id));
+  const strangersIn = strangers.filter((s) => approvedIds.has(s.userId));
+  check(w, "Members", "Nobody outside the chapter was approved", strangersIn.length === 0);
+  for (const s of strangersIn) {
+    problem(w, "Members", `${s.person.fullName} is not in the chapter but was approved on the Members screen, so they can see rushee data. Revoke them.`);
+  }
+  // Only a stranger who is still not approved shows whether the database keeps rushee data
+  // from members who are not approved. An approved one is allowed to see it.
+  for (const s of strangers.filter((x) => !approvedIds.has(x.userId))) {
+    await guarded(w, "revoked member probe", () => Act.pendingProbe(w, s));
+  }
+  if (strangersIn.length === strangers.length && strangers.length) {
+    await say(w, "No stranger is left unapproved, so the check that unapproved members see no rushee data did not run.");
+  }
 
   await gate(w, "close registration");
   await adminStep(w, "Close registration on the Cycle screen. Rush starts.", async () => !(await A.registrationOpen(w)), () => A.setRegistration(w, false), w.timing.adminStep / 2);
@@ -476,7 +490,9 @@ export async function runVoting(w: World, round: number, t0: number, L: number, 
   const actives = activeBots(w).filter((b) => b.memberId && !seatOf(b));
   const someone = () => [...(ledger.invited.get(round) ?? [])][0];
 
-  const ballotFor = async (b: Bot, salt = "") => Act.pick(w, b, round, await Act.votable(b, ev), ledger.quality, budget, salt);
+  // Round 2 counts toward Cut 1 with Round 1, whose totals every active has seen.
+  const earlier = round === 2 ? ledger.totals.get(1) : undefined;
+  const ballotFor = async (b: Bot, salt = "") => Act.pick(w, b, round, await Act.votable(b, ev), ledger.quality, budget, salt, earlier);
   const cast = async (b: Bot, why: string, salt = "") => {
     const ballot = await ballotFor(b, salt);
     if (b.person.browser) return Act.voteOnPhone(w, b, event.id, ballot, names, why);
@@ -603,7 +619,11 @@ export async function runVoting(w: World, round: number, t0: number, L: number, 
 
   // After close, actives see totals only.
   await say(w, `Voting closed for ${event.name}. Actives look at the totals.`);
-  await inBatches(activeBots(w).filter((b) => b.memberId && botPlays(w, b)), 10, (b) => guarded(w, "totals", () => Act.readTotals(w, b, ev)));
+  ledger.totals.delete(round);
+  await inBatches(activeBots(w).filter((b) => b.memberId && botPlays(w, b)), 10, async (b) => {
+    const seen = await guarded(w, "totals", () => Act.readTotals(w, b, ev));
+    if (seen && !ledger.totals.has(round)) ledger.totals.set(round, new Map(Object.entries(seen)));
+  });
   await inBatches(activeBots(w).filter((b) => b.memberId && botPlays(w, b) && b.person.sort % 4 === round % 4), 10, (b) => guarded(w, "cycle scope", () => Act.cycleScope(w, b)));
   for (const b of activeBots(w).filter((x) => x.person.browser && x.memberId && botPlays(w, x)).slice(0, 2)) await guarded(w, "browse after close", () => Act.browse(w, b, someone()));
 }
