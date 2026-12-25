@@ -45,3 +45,6 @@ next-env.d.ts
 
 # test rush runs
 /.test-rush/
+
+# Scratch queries saved by Supabase Studio
+/supabase/snippets/
