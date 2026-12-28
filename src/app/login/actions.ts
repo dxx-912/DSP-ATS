@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { hasReturnSession, leavePersona } from "@/lib/test-cycles/session";
+import { endAdminView, hasReturnSession, leavePersona } from "@/lib/test-cycles/session";
 
 export type LoginState = { step: "email" | "code"; email?: string; error?: string };
 
@@ -40,6 +40,9 @@ export async function verifyCode(_prev: LoginState, formData: FormData): Promise
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ email: email.data, token, type: "email" });
   if (error) return { step: "code", email: email.data, error: "That code is wrong or expired." };
+
+  // A new sign in always starts in the real cycle.
+  await endAdminView();
 
   redirect("/");
 }

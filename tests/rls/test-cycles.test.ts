@@ -264,6 +264,38 @@ describe("test cycle functions", () => {
     expect((await admin.client.rpc("my_cycle_id")).data).toBe(realCycle);
   });
 
+  it("admin view ends by itself after 12 hours, unless a test rush is playing on the cycle", async () => {
+    await inRollback(async (db) => {
+      const real = (await db.query("select id from public.cycles where status = 'active' and not is_test")).rows[0]?.id ?? null;
+      const state = async () => {
+        await actAs(db, admin.id);
+        const { rows } = await db.query("select public.my_cycle_id() as cycle, (select count(*)::int from public.my_test_context()) as shown, (select count(*)::int from public.my_test_run()) as run");
+        await db.query("reset role");
+        return rows[0];
+      };
+      const age = (hours: number) => db.query("update private.admin_test_focus set created_at = now() - make_interval(hours => $2) where user_id = $1", [admin.id, hours]);
+
+      await actAs(db, admin.id);
+      await db.query("select public.set_test_focus($1)", [test.id]);
+      await db.query("reset role");
+      await age(11);
+      expect(await state()).toEqual({ cycle: test.id, shown: 1, run: 0 });
+      await age(13);
+      expect(await state()).toEqual({ cycle: real, shown: 0, run: 0 });
+
+      await db.query("update public.test_runs set status = 'stopped' where status in ('requested', 'starting', 'running', 'checking')");
+      await db.query("insert into public.test_runs (seat, path, pace, seed, rushees, actives, requested_by, cycle_id, status) values ('admin', 'votes', 'fast', 1, 30, 15, $1, $2, 'running')", [admin.id, test.id]);
+      expect(await state()).toEqual({ cycle: test.id, shown: 1, run: 1 });
+
+      // Turning it on again starts a new 12 hours.
+      await db.query("update public.test_runs set status = 'passed' where cycle_id = $1", [test.id]);
+      expect(await state()).toMatchObject({ cycle: real });
+      await actAs(db, admin.id);
+      await db.query("select public.set_test_focus($1)", [test.id]);
+      expect(await state()).toMatchObject({ cycle: test.id });
+    });
+  });
+
   it("admin view refuses a real cycle", async () => {
     const realCycle = (await admin.client.rpc("my_cycle_id")).data!;
     expect((await admin.client.rpc("set_test_focus", { p_cycle_id: realCycle })).error).not.toBeNull();

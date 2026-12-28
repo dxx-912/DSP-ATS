@@ -1,26 +1,26 @@
-import { cookies } from "next/headers";
 import { FlaskConical } from "lucide-react";
 import { exitTesting } from "@/app/admin/test-cycles/actions";
+import { TestModeWatch } from "@/components/test-mode-watch";
 import { TestViewSwitch } from "@/components/test-view-switch";
 import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { viewOf } from "@/lib/test-cycles/config";
-import { TEST_MODE_COOKIE } from "@/lib/test-cycles/session";
+import { canTest, getTestContext, testModeKey } from "@/lib/test-cycles/context";
 import { getMyRun } from "@/lib/test-rush/server";
 
 // Shown at the top of every page while you are a test persona or in admin view of
-// a test cycle. Real users without the test cookie never trigger the query.
+// a test cycle. The database decides, not a cookie, so it shows in every browser.
 export async function TestBanner() {
-  if (!(await cookies()).get(TEST_MODE_COOKIE)) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("my_test_context");
-  const ctx = data?.[0];
-  if (!ctx) return null;
-  const run = await getMyRun(supabase);
+  if (!(await canTest())) return null;
+  const ctx = await getTestContext();
+  const watch = <TestModeWatch mode={testModeKey(ctx)} />;
+  if (!ctx) return watch;
+  const run = await getMyRun(await createClient());
   const locked = run?.mode === "days" && run.cycle_id === ctx.cycle_id && ["starting", "running"].includes(run.status) ? run.day_seat : null;
 
   return (
     <div data-test-chrome className="border-b border-gold/40 bg-gold-soft text-gold-ink">
+      {watch}
       <div className="mx-auto max-w-4xl space-y-2 px-4 py-2.5 text-sm">
         <div className="flex items-center gap-2">
           <FlaskConical className="size-4 shrink-0" aria-hidden />

@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { STAGES, TEST_VIEWS, VIEW_PERSONA, createSchema, type Stage, type TestView } from "@/lib/test-cycles/config";
 import { SEAT_PERSONA } from "@/lib/test-rush/config";
 import { populate, removeTestPhotos, setStage, simulateLive } from "@/lib/test-cycles/engine";
-import { enterPersona, hasReturnSession, leavePersona, setTestModeCookie } from "@/lib/test-cycles/session";
+import { endAdminView, enterPersona, hasReturnSession, leavePersona } from "@/lib/test-cycles/session";
 
 // Every action first calls a database function as the signed in user. Those
 // functions refuse anyone but a real admin and write the audit log. Only after
@@ -122,8 +122,6 @@ export async function deleteTestCycle(cycleId: string): Promise<FormState> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_test_cycle", { p_cycle_id: id });
   if (error) return { error: friendly(error.message) };
-  const { data: ctx } = await supabase.rpc("my_test_context");
-  await setTestModeCookie(Boolean(ctx?.length));
   revalidatePath(PAGE);
   redirect(PAGE);
 }
@@ -166,7 +164,6 @@ export async function switchTestView(cycleId: string, view: TestView): Promise<F
   if (to === "admin") {
     const { error } = await supabase.rpc("set_test_focus", { p_cycle_id: id });
     if (error) return fail(friendly(error.message));
-    await setTestModeCookie(true);
     revalidatePath("/", "layout");
     redirect("/home");
   }
@@ -191,14 +188,13 @@ export async function viewAsPersona(personaUserId: string): Promise<FormState> {
   redirect("/");
 }
 
-// From the test banner: back to your own account and the real cycle.
+// From the test banner and the Testing screen: back to your own account and the real cycle.
 export async function exitTesting() {
   const { data: ctx } = await (await createClient()).rpc("my_test_context");
   const cycleId = ctx?.[0]?.cycle_id;
-  if ((await hasReturnSession()) && !(await leavePersona())) redirect("/login");
-  const supabase = await createClient();
-  await supabase.rpc("set_test_focus", { p_cycle_id: null as unknown as string });
-  await setTestModeCookie(false);
+  // If the saved admin session is gone, leaving a persona means signing in again.
+  if (ctx?.some((c) => c.mode === "persona") && !(await leavePersona())) redirect("/login");
+  await endAdminView();
   revalidatePath("/", "layout");
   redirect(cycleId ? `${PAGE}?id=${cycleId}` : PAGE);
 }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { FlaskConical } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { TestViewSwitch } from "@/components/test-view-switch";
-import { Avatar, Badge, Card, EmptyState, List, Loading, Page, Section, Stat, cx, focusRing, type Tone } from "@/components/ui";
+import { Avatar, Badge, Card, EmptyState, List, Loading, Page, Section, Stat, buttonClass, cx, focusRing, type Tone } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
 import { EVENT_COLUMNS, type CycleEvent } from "@/lib/data/cycle";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +12,7 @@ import { DAY_PARTS, PACE_LABEL, PATH_LABEL, SEAT_LABEL, type DayPart, type Pace,
 import { DayButtons } from "@/components/test-rush-day-buttons";
 import { testRushEnabled } from "@/lib/test-rush/server";
 import { formatDateTime } from "@/lib/time";
+import { exitTesting } from "./actions";
 import { CreateTestCycleForm, CycleControls, ViewAsButton } from "./controls";
 import { StartRushForm, StopRunButton } from "./rush-controls";
 
@@ -147,7 +148,8 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
   ]);
   const list = cycles ?? [];
   const selected = list.find((c) => c.id === id) ?? list[0];
-  const focusId = ctx?.find((c) => c.mode === "admin_focus")?.cycle_id ?? null;
+  const focus = ctx?.find((c) => c.mode === "admin_focus");
+  const focusId = focus?.cycle_id ?? null;
   const suggestedName = `Test ${list.length + 1}`;
 
   const header = <MemberHeader isAdmin />;
@@ -212,6 +214,19 @@ async function TestCycles({ searchParams }: { searchParams: PageProps<"/admin/te
     <>
       {header}
       <Page size="wide" title="Test cycles" description={description}>
+        {focus && (
+          <Card className="mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-sm">
+                <span className="font-semibold">You are in {focus.cycle_name}.</span>{" "}
+                <span className="text-muted">Every other tab shows this test cycle, not the real one, until you exit.</span>
+              </p>
+              <form action={exitTesting}>
+                <button type="submit" className={buttonClass("primary", "sm", "shrink-0")}>Exit testing</button>
+              </form>
+            </div>
+          </Card>
+        )}
         <TestRush supabase={supabase} />
         <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
           {list.map((c) => (

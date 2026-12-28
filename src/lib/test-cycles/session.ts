@@ -17,9 +17,6 @@ import { createClient } from "@/lib/supabase/server";
 // restored. Nothing new is granted: the browser already held those tokens.
 
 const RETURN_COOKIE = "dsp-test-return";
-// Present while a test persona or admin view is in use, so the banner only queries
-// the database for people who are testing.
-export const TEST_MODE_COOKIE = "dsp-test-mode";
 
 const cookieOptions = {
   httpOnly: true,
@@ -29,10 +26,13 @@ const cookieOptions = {
   maxAge: 60 * 60 * 12,
 };
 
-export async function setTestModeCookie(on: boolean) {
-  const store = await cookies();
-  if (on) store.set(TEST_MODE_COOKIE, "1", cookieOptions);
-  else store.delete(TEST_MODE_COOKIE);
+// Back to the real cycle. Does nothing for anyone who is not an admin in admin view.
+export async function endAdminView() {
+  const supabase = await createClient();
+  const { data: ctx } = await supabase.rpc("my_test_context");
+  if (!ctx?.some((c) => c.mode === "admin_focus")) return;
+  const { error } = await supabase.rpc("set_test_focus", { p_cycle_id: null as unknown as string });
+  if (error) console.error("end admin view", error);
 }
 
 // Caller must already be a real admin. Returns an error message, or null on success.
@@ -53,7 +53,6 @@ export async function enterPersona(personaUserId: string): Promise<string | null
 
   const { error: verifyError } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: link.properties.hashed_token });
   if (verifyError) return "Could not start the test session.";
-  store.set(TEST_MODE_COOKIE, "1", cookieOptions);
   return null;
 }
 
@@ -72,7 +71,6 @@ export async function leavePersona(): Promise<boolean> {
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   store.delete(RETURN_COOKIE);
-  store.delete(TEST_MODE_COOKIE);
   if (!raw) return false;
 
   let saved: { a?: string; r?: string };
@@ -83,12 +81,7 @@ export async function leavePersona(): Promise<boolean> {
   }
   if (!saved.a || !saved.r) return false;
   const { data, error } = await supabase.auth.setSession({ access_token: saved.a, refresh_token: saved.r });
-  if (error || !data.session) return false;
-
-  // Admin view may still be on for this admin. Keep the banner if so.
-  const { data: ctx } = await supabase.rpc("my_test_context");
-  if (ctx?.length) store.set(TEST_MODE_COOKIE, "1", cookieOptions);
-  return true;
+  return !error && Boolean(data.session);
 }
 
 // The admin whose session was put aside when they stepped into a persona, as a client
