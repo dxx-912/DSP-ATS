@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export type RequestState = { error?: string };
 
 const schema = z.object({
-  fullName: z.string().trim().min(1, "Enter your full name.").max(120),
+  fullName: z.string().trim().min(1, "Enter your full name").max(120),
   preferredName: z.string().trim().max(80).optional(),
 });
 

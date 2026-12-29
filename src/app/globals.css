@@ -1,45 +1,153 @@
 @import "tailwindcss";
 
+/*
+  DSP Rush design tokens.
+  Royal purple carries actions and identity. Old gold is a highlight, used sparingly
+  (brand mark, rushee hero, "tonight" moments). Status colors are separate from brand.
+*/
 :root {
-  --background: #f7f6f9;
+  --background: #f6f5f8;
   --surface: #ffffff;
-  --foreground: #1b1724;
-  --muted: #6b6478;
-  --border: #e4e0ea;
-  --accent: #4b2a7b;
+  --surface-2: #f1eff5;
+  --foreground: #19151f;
+  --muted: #6a6476;
+  --subtle: #9a94a5;
+  --border: #e5e1eb;
+  --border-strong: #d3cddc;
+
+  --primary: #4e2a84;
+  --primary-hover: #432373;
+  --primary-foreground: #ffffff;
+  --accent: #4e2a84;
+  --accent-soft: #f0ebf8;
   --accent-foreground: #ffffff;
-  --danger: #b42318;
-  --success: #1f7a4d;
+
+  --gold: #c69214;
+  --gold-bright: #e0b23a;
+  --gold-soft: #faf3df;
+  --gold-ink: #7a5a0c;
+
+  --hero: #2d1650;
+  --hero-2: #4e2a84;
+  --hero-foreground: #ffffff;
+
+  --success: #1a7f45;
+  --success-soft: #e7f5ec;
+  --warning: #a65c06;
+  --warning-soft: #fdf2e2;
+  --danger: #c4282d;
+  --danger-soft: #fdecec;
+  --info: #3d5bd9;
+  --info-soft: #ebefff;
+
+  --shadow-card: 0 1px 2px rgb(25 21 31 / 0.04), 0 1px 1px rgb(25 21 31 / 0.02);
+  --shadow-pop: 0 12px 32px -8px rgb(25 21 31 / 0.18), 0 2px 6px rgb(25 21 31 / 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #121016;
-    --surface: #1c1922;
-    --foreground: #f1eff5;
-    --muted: #a29bb0;
-    --border: #2f2b38;
-    --accent: #b9a1e8;
-    --accent-foreground: #1b1724;
-    --danger: #f97066;
-    --success: #4ade80;
+    --background: #110f15;
+    --surface: #19161e;
+    --surface-2: #221e29;
+    --foreground: #f2f0f5;
+    --muted: #a49eb0;
+    --subtle: #767082;
+    --border: #2b2633;
+    --border-strong: #3a3444;
+
+    --primary: #7c5cc4;
+    --primary-hover: #8b6dd0;
+    --primary-foreground: #ffffff;
+    --accent: #b9a1ea;
+    --accent-soft: #261e36;
+    --accent-foreground: #110f15;
+
+    --gold: #e0b23a;
+    --gold-bright: #f0c75a;
+    --gold-soft: #2c2412;
+    --gold-ink: #f0c75a;
+
+    --hero: #1f1236;
+    --hero-2: #3b2068;
+
+    --success: #4cc38a;
+    --success-soft: #142a1e;
+    --warning: #f0a840;
+    --warning-soft: #2e2212;
+    --danger: #f2555a;
+    --danger-soft: #331618;
+    --info: #8da2ff;
+    --info-soft: #1b2140;
+
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.02);
+    --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6);
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
-  --color-danger: var(--danger);
+  --color-gold: var(--gold);
+  --color-gold-bright: var(--gold-bright);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-ink: var(--gold-ink);
+  --color-hero: var(--hero);
+  --color-hero-2: var(--hero-2);
+  --color-hero-foreground: var(--hero-foreground);
   --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-display-serif);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Numbers line up in tables and stats. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 37%, var(--surface-2) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+@keyframes fade-out {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }

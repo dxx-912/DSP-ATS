@@ -4,28 +4,33 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "tsx scripts/dev-local.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:phone": "vitest run --config vitest.phone.config.mts",
     "test:rls": "vitest run tests/rls",
     "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts",
     "db:reset": "supabase db reset && tsx scripts/seed.ts",
     "seed": "tsx scripts/seed.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "check:bundle": "bash scripts/check-client-bundle.sh"
+    "check:bundle": "bash scripts/check-client-bundle.sh",
+    "test-rush": "node --require ./tools/test-rush/server-only-stub.cjs --import tsx tools/test-rush/cli.ts"
   },
   "dependencies": {
+    "@faker-js/faker": "^10.6.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
+    "lucide-react": "^1.75.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
+    "sharp": "0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@faker-js/faker": "^10.6.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
@@ -35,6 +40,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "pg": "^8.23.1",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

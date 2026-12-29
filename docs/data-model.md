@@ -14,7 +14,7 @@ Starting point, not a final schema. Adjust names and types as needed, but keep t
 ## Cycles and events
 
 **cycles**
-- name, status (draft | active | closed), registration_open (bool), scoring_locked (bool), settings (jsonb for defaults like slot length and interviewers per slot)
+- name, status (draft | active | closed), registration_open (bool), scoring_locked (bool), settings (jsonb for defaults like slot length, and 3 to 5 interviewers per slot)
 - Only one active cycle at a time.
 
 **events**
@@ -33,7 +33,8 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 - rushee_id, current_round, internal_status (active | cut | bid | no_bid), cut_after_round, votable_overrides (event ids)
 
 **rushee_releases**: what the rushee sees
-- rushee_id, released_status, message (rendered from template), released_at, released_by
+- rushee_id, released_status, released_round, message (rendered from template), released_at, released_by
+- One status is not enough after Cut 2: the portal shows Aftermath and the open application together. The application is open for anyone released into Round 4, whatever the status label says.
 
 **status_templates**
 - cycle_id, status key, title, body
@@ -41,8 +42,12 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 ## Check-in
 
 **check_ins**
-- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path
+- event_id, rushee_id, checked_in_by (null if self check-in), method (self | manual), photo_path (the selfie, required for self check-in in Rounds 1 to 3, null for manual check-in and Round 4)
 - Unique on (event_id, rushee_id)
+- A trigger refuses a self check-in without a selfie in Rounds 1 to 3, and any check-in for Bid Interviews
+
+**door_actives**: actives an admin picked to check people in by name
+- cycle_id, member_id, added_by
 
 ## Voting
 
@@ -51,12 +56,25 @@ IMPORTANT: split into three tables so a rushee can read their own record without
 - Unique on (event_id, voter_member_id, rushee_id)
 - Enforced in a Postgres function: the sum of count per voter per event is at most vote_budget, voting_state is open, the rushee is votable for that event.
 
+**vote_ballots**: one per voter and event, so a save repeated on weak signal counts once
+- event_id, voter_member_id, revision, save_id, voted
+
 Tallies come from a security definer function that returns totals only when the event is closed (and participation only, for admins, while open).
+
+## Cuts
+
+**cuts**: one row per cut, kept after release
+- cycle_id, cut_number (1 | 2), revision, made_by, made_at, released_by, released_at
+- Unique on (cycle_id, cut_number)
+
+**cut_decisions**
+- cut_id, rushee_id, advance, by_hand (an admin chose this person instead of following the ranking)
 
 ## Comments
 
 **comments**
-- rushee_id, author_member_id, event_id (nullable), body, deleted_at (soft delete)
+- rushee_id, author_member_id, event_id (nullable: set when added while an event is on, by the cycle's clock), body (1 to 1000 characters), created_at, edited_at, deleted_at and deleted_by_member_id (soft delete)
+- Read only by table. Written through `add_comment`, `edit_comment` (author only) and `delete_comment` (author, or any admin, which is logged). `rushee_comments` lists them with the author's name, `comment_counts` counts them per rushee.
 
 ## Applications
 
@@ -77,7 +95,7 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 - cycle_id, name, building, reserved_by_member_id, reservation_confirmed (bool), available_from, available_to, notes
 
 **interview_slots**
-- cycle_id, room_id, starts_at, ends_at, interviewer_capacity
+- cycle_id, room_id, starts_at, ends_at, interviewer_capacity (at most 5; under 3 is flagged, not blocked)
 - No two slots overlap in the same room.
 
 **slot_interviewers**
@@ -124,7 +142,8 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 ## System
 
 **email_log**
-- recipient_user_id, template, resend_id, status, sent_at
+- cut_id, rushee_id, to_email, status (queued | sending | sent | failed | skipped), attempts, send_key, unsure_since, claimed_at, sent_at, provider_id, error
+- Unique on (cut_id, rushee_id). Queued in the same transaction as the release.
 
 **audit_log**
 - actor_user_id, action, target_table, target_id, details (jsonb), created_at
@@ -132,7 +151,7 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 
 ## Storage buckets (all private)
 
-- photos: registration and check-in photos
+- photos: registration photos and check-in selfies, each with a small copy for lists
 - resumes
 - transcripts
-- Path convention: {cycle_id}/{rushee_id}/{file}
+- Path convention: {cycle_id}/{rushee_id}/{file}. Photos are `registration-*.jpg` and `checkin-{round}-*.jpg`, and the small copy ends in `-sm.webp`

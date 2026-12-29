@@ -41,3 +41,10 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+/.seed-cache/
+
+# test rush runs
+/.test-rush/
+
+# Scratch queries saved by Supabase Studio
+/supabase/snippets/

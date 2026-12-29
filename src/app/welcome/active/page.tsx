@@ -1,17 +1,17 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { Header } from "@/components/header";
-import { Card, Loading, Muted, Page } from "@/components/ui";
+import { Card, Loading, Page, TextLink } from "@/components/ui";
 import { requireViewer } from "@/lib/auth/viewer";
 import { RequestAccessForm } from "./form";
 
-export default function ActiveRequestPage() {
+export default function RequestAccessPage() {
   return (
     <>
       <Header />
-      <Page title="Member access">
-        <Suspense fallback={<Loading />}>
+      <Page title="Request member access" description="For approved chapter members. An admin reviews every request.">
+        <Suspense fallback={<Loading rows={1} />}>
           <Content />
         </Suspense>
       </Page>
@@ -21,14 +21,17 @@ export default function ActiveRequestPage() {
 
 async function Content() {
   const viewer = await requireViewer();
-  if (viewer.member) redirect("/");
+  if (viewer.member) redirect("/pending");
+  if (viewer.rushee) redirect("/portal");
+
   return (
     <>
-      <Muted className="mb-4">An admin will check your name and approve you. Until then you will not see any rush data.</Muted>
-      <Card>
+      <Card className="p-5">
         <RequestAccessForm defaultName={viewer.profile?.full_name ?? undefined} />
       </Card>
-      <Link href="/welcome" className="mt-4 block text-sm text-muted underline">Back</Link>
+      <TextLink href="/welcome" className="mt-5 inline-flex items-center gap-1.5 text-sm text-muted">
+        <ArrowLeft className="size-4" aria-hidden /> Back
+      </TextLink>
     </>
   );
 }
