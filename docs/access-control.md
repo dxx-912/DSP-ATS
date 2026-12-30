@@ -35,8 +35,9 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 | vote_ballots | none | own row only | own row only |
 | vote tallies (function) | none | totals for closed events | totals for closed events; participation count for open events |
 | comments | none | read all, active cycle, through `add_comment`, `edit_comment` and `delete_comment` only: write and edit own, delete own | read current and two past cycles; delete any (logged) |
-| applications | own: read and write until submitted or reopened | read, active cycle | all |
-| application_files (resume) | own: upload and read | read | all |
+| application_questions | read once the application is open to them | read, active cycle | all; locked after the first submission |
+| applications | own: read; write through `save_application` and `submit_application` until submitted, or after a reopen | read once submitted, active cycle. Never a draft | read; reopen through `reopen_application` (logged) |
+| application_files (resume) | own: upload and read | read once submitted | read |
 | application_files (transcript) | own: upload and read | **none** | read (log every access to audit_log) |
 | rooms, interview_slots | read slots open for booking (time and room only) | read | all |
 | slot_interviewers | none | read; insert and delete own, enforced by function, at most 5 per slot | all |
@@ -58,8 +59,7 @@ Write helper SQL functions (for example is_active(), is_admin(), my_rushee_id())
 - All buckets are private. No public URLs.
 - Signed URLs are generated server side after a role check, and expire within minutes.
 - photos: no storage policies at all, so nobody can read, link, upload or delete with their own session. `src/lib/data/photos.ts` is the only code that touches the bucket. It asks `readable_photos()` as the signed in user, then makes 10 minute links. Build every new bucket the same way. A read policy would let that person make their own link for any length of time.
-- resumes: rushee uploads and reads own; actives and admins read.
-- transcripts: rushee uploads and reads own; admins only read. Never rendered on presenter view.
+- resumes and transcripts: no storage policies either. `src/lib/data/application-files.ts` is the only code that touches them. Uploads use a one time link to a path the server picks, which cannot replace a stored file. Reads go through `/files/[id]`, which asks `open_application_file()` each time and redirects to a 2 minute link. That function logs every transcript an admin opens. Transcripts are linked only from the admin Applications screen, never from the rushee profile or presenter view.
 
 ## Things that must be impossible (write tests for each)
 
@@ -112,6 +112,13 @@ Fake rush cycles for trying every screen. Managed at /admin/test-cycles.
 - The database hands each queued email to one sender only. Admins can send failed ones again. One that may have arrived keeps its key and is not sent again after 23 hours, because Resend forgets keys after 24.
 - The email is one fixed text with no name and no result. `email_log` does not hold the result either.
 - With local Supabase, email goes only to Mailpit. Anywhere else it goes through Resend, only to UCLA addresses, and test cycles are marked as skipped.
+
+## Applications
+
+- Open to anyone released into Round 4 and not finished. The check reads `rushee_releases`, never the pipeline, and every refusal before that says "The application is not open".
+- Changes stop at submission or at `cycles.application_deadline`, by the cycle's clock. A reopened application can be changed and submitted after the deadline.
+- Saves and submits name the rushee the page was opened as, and are refused if someone else is signed in now.
+- The server checks that an upload is a PDF before it goes on the application. Only the service role can attach a file.
 
 ## Event changes
 

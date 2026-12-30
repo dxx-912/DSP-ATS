@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, FlaskConical, ShieldCheck } from "lucide-react";
+import { CalendarDays, ChevronRight, FileText, FlaskConical, ShieldCheck } from "lucide-react";
 import { MemberHeader } from "@/components/header";
 import { List, Loading, Page, cx, focusRing } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/viewer";
 
 const ITEMS = [
-  { href: "/admin/cycle", label: "Cycle", detail: "Events, dates, registration and status messages", icon: CalendarDays },
+  { href: "/admin/applications", label: "Applications", detail: "Who has submitted, resumes and transcripts", icon: FileText },
+  { href: "/admin/cycle", label: "Cycle", detail: "Events, dates, registration, application questions and status messages", icon: CalendarDays },
   { href: "/admin/members", label: "Members", detail: "Approve actives, roles and new initiates", icon: ShieldCheck },
   { href: "/admin/test-cycles", label: "Testing", detail: "Fake rush cycles to try every screen", icon: FlaskConical },
 ];

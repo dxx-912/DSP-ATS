@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { STAGES, TEST_VIEWS, VIEW_PERSONA, createSchema, type Stage, type TestView } from "@/lib/test-cycles/config";
 import { SEAT_PERSONA } from "@/lib/test-rush/config";
-import { populate, removeTestPhotos, setStage, simulateLive } from "@/lib/test-cycles/engine";
+import { populate, removeTestFiles, setStage, simulateLive } from "@/lib/test-cycles/engine";
 import { endAdminView, enterPersona, hasReturnSession, leavePersona } from "@/lib/test-cycles/session";
 
 // Every action first calls a database function as the signed in user. Those
@@ -115,7 +115,7 @@ export async function deleteTestCycle(cycleId: string): Promise<FormState> {
   await requireAdmin();
   const id = uuid.parse(cycleId);
   try {
-    await removeTestPhotos(createAdminClient(), id);
+    await removeTestFiles(createAdminClient(), id);
   } catch (e) {
     return { error: friendly(e instanceof Error ? e.message : "") };
   }

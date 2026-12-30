@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { ChevronDown } from "lucide-react";
 import { Badge, Button, ErrorText, Input, Switch, Textarea, cx, type Tone } from "@/components/ui";
-import { createCycle, saveCycle, saveEvent, saveTemplate, setCycleStatus, type FormState } from "./actions";
+import { createCycle, deleteQuestion, saveCycle, saveDeadline, saveEvent, saveQuestion, saveTemplate, setCycleStatus, type FormState } from "./actions";
 
 function SaveRow({ state, pending, label = "Save" }: { state: FormState; pending: boolean; label?: string }) {
   return (
@@ -113,6 +113,84 @@ export function TemplateEditor({ id, label, tone, title, body }: { id: string; l
         <Input label="Title" name="title" defaultValue={title} required maxLength={80} />
         <Textarea label="Message" name="body" defaultValue={body} rows={4} maxLength={1000} hint="Shown in the rushee portal. Emails never include it." />
         <SaveRow state={state} pending={pending} label="Save message" />
+      </form>
+    </Disclosure>
+  );
+}
+
+export function DeadlineForm({ id, deadline }: { id: string; deadline: string }) {
+  const [state, action, pending] = useActionState(saveDeadline, {});
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="id" value={id} />
+      <Input key={deadline} label="Application deadline" type="datetime-local" name="deadline" defaultValue={deadline} hint="Pacific time. 11:59 PM on the day of Aftermath, unless you change it. The application opens when you release Cut 2." />
+      <SaveRow state={state} pending={pending} label="Save deadline" />
+    </form>
+  );
+}
+
+export type QuestionValues = { id: string; prompt: string; char_limit: number; sort_order: number };
+
+function QuestionFields({ q, next }: { q?: QuestionValues; next?: number }) {
+  return (
+    <>
+      <Textarea label="Question" name="prompt" defaultValue={q?.prompt} rows={3} maxLength={500} required />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Character limit" type="number" name="char_limit" min={50} max={5000} defaultValue={q?.char_limit ?? 1500} className="tabular" />
+        <Input label="Position" type="number" name="sort_order" min={1} max={99} defaultValue={q?.sort_order ?? next} className="tabular" />
+      </div>
+    </>
+  );
+}
+
+export function QuestionEditor({ q, number }: { q: QuestionValues; number: number }) {
+  const [state, action, pending] = useActionState(saveQuestion, {});
+  const [removing, start] = useTransition();
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string>();
+  return (
+    <Disclosure
+      summary={
+        <>
+          <span className="tabular w-5 shrink-0 text-sm text-muted">{number}</span>
+          <span className="min-w-0 flex-1 truncate text-sm">{q.prompt}</span>
+        </>
+      }
+    >
+      <form action={action} className="space-y-4">
+        <input type="hidden" name="id" value={q.id} />
+        <QuestionFields q={q} />
+        <SaveRow state={state} pending={pending} label="Save question" />
+      </form>
+      <Button
+        size="sm"
+        variant="danger"
+        className="mt-3"
+        disabled={removing}
+        onBlur={() => setConfirm(false)}
+        onClick={() => {
+          if (!confirm) return setConfirm(true);
+          start(async () => {
+            setError((await deleteQuestion(q.id)).error);
+            setConfirm(false);
+          });
+        }}
+      >
+        {confirm ? "Tap again to delete" : "Delete question"}
+      </Button>
+      <ErrorText className="mt-2">{error}</ErrorText>
+    </Disclosure>
+  );
+}
+
+export function AddQuestion({ cycleId, next }: { cycleId: string; next: number }) {
+  const [state, action, pending] = useActionState(saveQuestion, {});
+  return (
+    <Disclosure summary={<span className="min-w-0 flex-1 text-sm font-medium text-accent">Add a question</span>}>
+      <form action={action} className="space-y-4">
+        <input type="hidden" name="cycle_id" value={cycleId} />
+        <QuestionFields key={next} next={next} />
+        <SaveRow state={state} pending={pending} label="Add question" />
       </form>
     </Disclosure>
   );

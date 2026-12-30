@@ -412,7 +412,8 @@ async function seedActivity(
   );
 }
 
-// Phase 4: comments.  Phase 5: applications.  Phase 6: rooms and slots.
+// This cycle is in Round 2, before anyone can apply. Test cycles have applications.
+// Phase 6: rooms and slots.
 // Phase 7: evaluations (rubric from docs/rubric.md).  Phase 8: deliberation.  Phase 9: bids and calls.
 
 async function main() {

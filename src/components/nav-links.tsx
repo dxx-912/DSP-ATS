@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, DoorOpen, Ellipsis, FlaskConical, House, ListOrdered, ShieldCheck, Users, Vote, type LucideIcon } from "lucide-react";
+import { CalendarDays, DoorOpen, Ellipsis, FileText, FlaskConical, House, ListOrdered, ShieldCheck, Users, Vote, type LucideIcon } from "lucide-react";
 import { cx, focusRing } from "@/components/ui";
 
 type Item = { href: string; label: string; icon: LucideIcon; admin: boolean; door?: boolean; more?: boolean };
@@ -14,7 +14,8 @@ const ITEMS: Item[] = [
   { href: "/door", label: "Door", icon: DoorOpen, admin: false, door: true },
   { href: "/admin/check-in", label: "Check-in", icon: DoorOpen, admin: true },
   { href: "/admin/rounds", label: "Rounds", icon: ListOrdered, admin: true },
-  // Phones have room for six tabs. These three sit behind More there.
+  // Phones have room for six tabs. These sit behind More there.
+  { href: "/admin/applications", label: "Applications", icon: FileText, admin: true, more: true },
   { href: "/admin/cycle", label: "Cycle", icon: CalendarDays, admin: true, more: true },
   { href: "/admin/members", label: "Members", icon: ShieldCheck, admin: true, more: true },
   { href: "/admin/test-cycles", label: "Testing", icon: FlaskConical, admin: true, more: true },

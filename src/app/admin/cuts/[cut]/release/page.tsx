@@ -74,6 +74,12 @@ async function Release({ params }: { params: PageProps<"/admin/cuts/[cut]/releas
           </p>
         )}
 
+        {!cut.released_at && n === 2 && !active.cycle.application_deadline && (
+          <p role="alert" className="mb-5 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">
+            This release opens the application, and it has no deadline yet. Set one on the Cycle screen, and check the questions there too.
+          </p>
+        )}
+
         {groups.map((g) => {
           const t = templates?.find((x) => x.status === g.status);
           return (
@@ -94,7 +100,7 @@ async function Release({ params }: { params: PageProps<"/admin/cuts/[cut]/releas
                   {g.key === "in" && n === 2 && (
                     <div className="mt-3 border-t border-border pt-3 text-sm">
                       <p className="font-medium">Your application is open</p>
-                      <p className="text-muted">The form is coming soon.</p>
+                      <p className="text-muted">{active.cycle.application_deadline ? `Due ${formatDateTime(active.cycle.application_deadline)}` : "No deadline set yet"}</p>
                     </div>
                   )}
                   {g.key === "out" && <p className="mt-3 border-t border-border pt-3 text-sm text-muted">No next event, check-in or application.</p>}

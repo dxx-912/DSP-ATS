@@ -78,7 +78,7 @@ export const STAGE_INFO: Record<Stage, { label: string; detail: string; now: str
   },
   aftermath: {
     label: "Aftermath live",
-    detail: "It is January 14. Only rushees who made Cut 2 are left. Check-in is by code only.",
+    detail: "It is January 14. Only rushees who made Cut 2 are left. Check-in is by code only. Most have applied.",
     now: "2027-01-14T18:30",
     liveRound: 4,
     doneRounds: [1, 2, 3],

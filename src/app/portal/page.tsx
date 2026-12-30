@@ -49,19 +49,19 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
   const { welcome } = await searchParams;
   const supabase = await createClient();
 
-  const [active, { data: release }, { data: checkIns }, photos] = await Promise.all([
+  const [active, { data: release }, { data: checkIns }, photos, { data: applications }] = await Promise.all([
     getActiveCycle(supabase),
     supabase.from("rushee_releases").select("*").eq("rushee_id", viewer.rushee.id).maybeSingle(),
     supabase.from("check_ins").select("event_id").eq("rushee_id", viewer.rushee.id),
     signPhotos(supabase, [viewer.rushee.registration_photo_path]),
+    // Empty unless the Cut 2 release opened it to them.
+    supabase.rpc("my_application"),
   ]);
 
   const now = active?.now ?? new Date();
   const status = release ? RELEASED[release.released_status] : RELEASED.registered;
   const finished = release?.released_status === "not_moving_forward" || release?.released_status === "final_decision";
   const invitedThrough = release?.released_round ?? 2;
-  // The Cut 2 release opens the application for everyone moving on to Round 4.
-  const applicationOpen = !finished && invitedThrough >= 4;
   const events = (active?.events ?? []).filter((e) => e.round_number <= invitedThrough);
   const next = finished ? null : currentOrNextEvent(events, now);
   // Check-in is open for an event they are invited to.
@@ -136,19 +136,7 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
 
         {next && <NextEvent event={next} now={now} />}
 
-        {applicationOpen && (
-          <Card className="p-5" data-application>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium text-muted">Your application</p>
-              <Badge tone="gold" dot>Open</Badge>
-            </div>
-            <h2 className="mt-2 flex items-center gap-2 text-xl font-semibold tracking-tight">
-              <FileText className="size-5 shrink-0 text-muted" aria-hidden />
-              The form is coming soon
-            </h2>
-            <p className="mt-1.5 text-[15px] leading-relaxed text-muted">You will fill it in right here. There is nothing to do yet.</p>
-          </Card>
-        )}
+        {applications?.[0] && <ApplicationCard app={applications[0]} />}
 
         {events.length > 0 && (
           <Card className="p-0">
@@ -191,6 +179,34 @@ async function Portal({ searchParams }: { searchParams: PageProps<"/portal">["se
         <p className="pt-2 text-center text-xs text-subtle">Questions? Reach out to the Rush Chair.</p>
       </main>
     </>
+  );
+}
+
+type Application = { status: "draft" | "submitted" | "reopened" | null; submitted_at: string | null; deadline: string | null; editable: boolean };
+
+function ApplicationCard({ app }: { app: Application }) {
+  const due = app.deadline ? `Submit by ${formatDateTime(app.deadline)}.` : "The deadline will be announced.";
+  const view =
+    app.status === "submitted"
+      ? { badge: "Submitted", tone: "success" as const, title: "We have your application", detail: `Submitted ${formatDateTime(app.submitted_at!)}.`, action: "View it" }
+      : app.status === "reopened"
+        ? { badge: "Reopened", tone: "gold" as const, title: "You can edit your application", detail: "Submit again when you are done.", action: "Open application" }
+        : app.editable
+          ? { badge: "Open", tone: "gold" as const, title: "Fill in your application", detail: `Short answers, your resume and your transcript. ${due}`, action: app.status ? "Continue" : "Start application" }
+          : { badge: "Closed", tone: "neutral" as const, title: "The deadline has passed", detail: "Contact the Rush Chair if you still want to submit.", action: "View it" };
+  return (
+    <Card className="p-5" data-application>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-medium text-muted">Your application</p>
+        <Badge tone={view.tone} dot>{view.badge}</Badge>
+      </div>
+      <h2 className="mt-2 flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <FileText className="size-5 shrink-0 text-muted" aria-hidden />
+        {view.title}
+      </h2>
+      <p className="tabular mt-1.5 text-[15px] leading-relaxed text-muted">{view.detail}</p>
+      <ButtonLink href="/portal/application" size="lg" variant={app.editable ? "primary" : "secondary"} className="mt-4 w-full">{view.action}</ButtonLink>
+    </Card>
   );
 }
 

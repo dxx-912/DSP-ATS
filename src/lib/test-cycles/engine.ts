@@ -18,6 +18,7 @@ import {
   type TestConfig,
 } from "./config";
 import { byScore, planCut } from "@/lib/cuts";
+import { fakePdf } from "@/lib/fake-pdf";
 import { fakeSelfie, photoFiles, putPhoto, smallPath } from "@/lib/photo-files";
 import { fromLocalInput } from "@/lib/time";
 import { EBOARD_ACTIVES, ROSTER, type RosterActive } from "./roster";
@@ -575,6 +576,34 @@ async function releaseCut(db: Db, w: World, cut: 1 | 2, at: string) {
   return must(await db.rpc("test_cycle_release", { p_cycle_id: w.cycleId, p_cut: cut, p_at: at }), `release ${cut}`);
 }
 
+// Applications from people who made Cut 2: about 70% submitted, 15% started, the rest not.
+// The strong candidate has applied and the typical rushee has not, so you can try the form
+// as them. Never touches an application that already exists.
+async function fillApplications(db: Db, w: World, now: string) {
+  const invited = w.rushees.filter((r) => r.status === "active" && r.currentRound >= 4 && r.key !== "rushee-typical");
+  const plan = invited
+    .map((r) => ({ r, u: r.key === "rushee-strong" ? 0 : unit(w.config.seed, "apply", r.sort) }))
+    .filter((x) => x.u < 0.85);
+  if (!plan.length) return;
+  const questions = must(await db.from("application_questions").select("id").eq("cycle_id", w.cycleId).order("sort_order"), "questions");
+  const had = new Set(must(await db.from("applications").select("rushee_id, rushees!inner(cycle_id)").eq("rushees.cycle_id", w.cycleId), "applications").map((a) => a.rushee_id));
+  await inBatches(plan.filter((x) => !had.has(x.r.id)), 10, async ({ r, u }) => {
+    const done = u < 0.7;
+    const f = seededFaker(w.config.seed, "answers", r.sort);
+    const answers = Object.fromEntries(questions.slice(0, done ? undefined : 1).map((q) => [q.id, f.lorem.paragraphs({ min: 1, max: 2 }, "\n\n").slice(0, 1200)]));
+    const app = must(await db.from("applications").insert({ rushee_id: r.id, answers }).select("id").single(), "application");
+    if (!done) return;
+    for (const kind of ["resume", "transcript"] as const) {
+      const path = `${w.cycleId}/${r.id}/${kind}-${crypto.randomUUID()}.pdf`;
+      const pdf = fakePdf(`Test ${kind}`);
+      must(await db.storage.from(`${kind}s`).upload(path, pdf, { contentType: "application/pdf" }), kind);
+      must(await db.from("application_files").insert({ application_id: app.id, kind, storage_path: path, file_name: `${kind}.pdf`, size_bytes: pdf.length }), kind);
+    }
+    const at = new Date(new Date(now).getTime() - Math.floor(unit(w.config.seed, "submitted", r.sort) * 480) * 60_000).toISOString();
+    must(await db.from("applications").update({ status: "submitted", submitted_at: at }).eq("id", app.id), "submit");
+  });
+}
+
 async function scheduleEvents(db: Db, w: World, stage: Stage) {
   const info = STAGE_INFO[stage];
   for (const [round, event] of w.events) {
@@ -664,6 +693,7 @@ export async function setStage(db: Db, cycleId: string, target: Stage): Promise<
 
   const fill = 0.5;
   if (info.liveRound) await play(info.liveRound, fill, true);
+  if (reaches("aftermath")) await fillApplications(db, w, now);
 
   await saveConfig(db, cycleId, { ...w.config, stage: target, live_fill: fill, now }, target === "registration");
   return result;
@@ -681,7 +711,7 @@ export async function simulateLive(db: Db, cycleId: string) {
 }
 
 // Storage objects for a test cycle. The database function deletes the rows.
-export async function removeTestPhotos(db: Db, cycleId: string) {
+export async function removeTestFiles(db: Db, cycleId: string) {
   const cycle = must(await db.from("cycles").select("is_test").eq("id", cycleId).single(), "cycle");
   if (!cycle.is_test) throw new Error("Not a test cycle");
   const paths = new Set<string>();
@@ -699,5 +729,11 @@ export async function removeTestPhotos(db: Db, cycleId: string) {
   const prefix = `${cycleId}/`;
   const mine = [...paths].filter((p) => p.startsWith(prefix));
   for (const part of chunk(mine.flatMap((p) => [p, smallPath(p)]), 100)) await db.storage.from("photos").remove(part);
+  for (const kind of ["resumes", "transcripts"]) {
+    const bucket = db.storage.from(kind);
+    const folders = must(await bucket.list(cycleId, { limit: 1000 }), kind);
+    const files = await inBatches(folders, 10, async (d) => must(await bucket.list(prefix + d.name), kind).map((f) => `${prefix}${d.name}/${f.name}`));
+    for (const part of chunk(files.flat(), 100)) await bucket.remove(part);
+  }
   return mine.length;
 }

@@ -53,7 +53,7 @@ A rushee only ever sees their own profile, application, booking and released sta
 6. **After a release.** An "Application update" email links to the portal. The email never hints at the result. The portal shows one of:
    - **Moving on:** the next event with time and place.
    - **Not moving forward:** a short, kind message. No application, booking or check-in. No vote count, reason or names. No phone call if this happens before Bid Interviews.
-7. **Apply.** The application opens the moment Cut 2 is released, for everyone moving on to Aftermath. Their portal then shows both the Aftermath details and the open application. Short answers, resume PDF, transcript PDF. Drafts save automatically. Submit before the deadline. An admin can reopen it.
+7. **Apply.** The application opens the moment Cut 2 is released, for everyone moving on to Aftermath. Their portal then shows both the Aftermath details and the open application. Short answers, resume PDF, transcript PDF. Drafts save automatically. Submit before the deadline, 11:59 PM Pacific on the day of Aftermath by default. An admin can reopen it.
 8. **Book an interview.** Pick exactly one open slot, reschedule until the booking deadline, then see time and room in the portal.
 9. **Interview.** Nothing to do in the app.
 10. **Final decision.** They get a phone call, bid or no bid. The portal shows the final status only after the call is logged, or after an admin releases in bulk past a deadline.
@@ -117,15 +117,15 @@ A past rush leaked a spreadsheet to rushees. Treat every item as a release block
 
 ## Build order
 
-As of Dec 16, 2026. Check the code and `git status` before trusting this list.
+As of Dec 29, 2026. Check the code and `git status` before trusting this list.
 
-**Exists, committed:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email, and comments on the rushee profile. The test rush (`pnpm test-rush`, spec in `docs/test-rush-spec.md`) plays a whole rush with bots, or day by day with Run today and Next day and a seat locked per day. After the Cut 2 release the portal marks the application as open, but the form does not exist yet. `docs/flow-audit.md` has the detail, step by step.
+**Exists:** sign in, roles, approval, cycle setup, registration, rushee portal, test cycles up to Aftermath, check-in by code and selfie, manual check-in and undo, the gallery of the current round, the rushee profile page, voting in Rounds 1 to 3, both cuts, releases and the "Application update" email, comments on the rushee profile, and the application: questions and deadline on the Cycle screen, the form with autosave, resume and transcript uploads, the admin Applications screen, and reopening. The test rush (`pnpm test-rush`, spec in `docs/test-rush-spec.md`) plays a whole rush with bots, or day by day with Run today and Next day and a seat locked per day. `docs/flow-audit.md` has the detail, step by step.
 
 Must ship before rush, in this order:
 
 1. Check-in, gallery and profile (done)
 2. Voting, cuts, release and the "Application update" email (done)
-3. Application and file uploads
+3. Application and file uploads (done, except that test rush bots do not apply yet)
 4. Interview evaluation
 5. Bid marking and rejection call list
 6. Security review, then a full dry run with real actives at least one week before Round 1
@@ -174,7 +174,7 @@ Use the default and keep it easy to change. Do not treat these as settled.
 |---|---|
 | Who breaks a tie at the cutoff? | Highlight the tie and make an admin choose. Never break it automatically. |
 | Is Cut 1 fair to someone who missed Round 1? | Rank on combined votes and show attendance beside them. |
-| Application and interview questions | Admin editable, with placeholder text in the seed. |
+| Interview questions | Admin editable, with placeholder text in the seed. |
 | Is the rubric approved? | Seed `docs/rubric.md` as a draft. |
 | What are rushees told at registration about their data? | Ask Daniel for the wording before launch. |
 

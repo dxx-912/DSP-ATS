@@ -8,7 +8,7 @@ import { EVENT_COLUMNS, isLive, type CycleEvent } from "@/lib/data/cycle";
 import { RELEASED, VOTING, type ReleasedStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { formatEventWhen, toLocalInput } from "@/lib/time";
-import { CreateCycleForm, CycleSettingsForm, CycleStatusButton, EventEditor, TemplateEditor } from "./forms";
+import { AddQuestion, CreateCycleForm, CycleSettingsForm, CycleStatusButton, DeadlineForm, EventEditor, QuestionEditor, TemplateEditor } from "./forms";
 
 export default function CycleSetupPage(props: PageProps<"/admin/cycle">) {
   return (
@@ -56,9 +56,11 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
     );
   }
 
-  const [{ data: events }, { data: templates }] = await Promise.all([
+  const [{ data: events }, { data: templates }, { data: questions }, { count: submitted }] = await Promise.all([
     supabase.from("events").select(EVENT_COLUMNS).eq("cycle_id", selected.id).order("round_number"),
     supabase.from("status_templates").select("*").eq("cycle_id", selected.id),
+    supabase.from("application_questions").select("id, prompt, char_limit, sort_order").eq("cycle_id", selected.id).order("sort_order").order("created_at").order("id"),
+    supabase.from("applications").select("id, rushees!inner(cycle_id)", { count: "exact", head: true }).eq("rushees.cycle_id", selected.id).not("submitted_at", "is", null),
   ]);
   const hasActive = list.some((c) => c.status === "active");
   const simulated = selected.is_test ? (selected.test_config as { now?: string } | null)?.now : undefined;
@@ -153,6 +155,27 @@ async function CycleSetup({ searchParams }: { searchParams: PageProps<"/admin/cy
                   );
                 })}
               </List>
+            </Section>
+            <Section title="Application" count={questions?.length ?? 0}>
+              <Card className="mb-3">
+                <DeadlineForm id={selected.id} deadline={toLocalInput(selected.application_deadline)} />
+              </Card>
+              <List>
+                {(questions ?? []).map((q, i) =>
+                  submitted ? (
+                    <li key={q.id} className="flex gap-3 px-4 py-3 text-sm">
+                      <span className="tabular w-5 shrink-0 text-muted">{i + 1}</span>
+                      <span className="min-w-0 break-words">{q.prompt}</span>
+                    </li>
+                  ) : (
+                    <li key={q.id}><QuestionEditor q={q} number={i + 1} /></li>
+                  ),
+                )}
+                {!submitted && <li><AddQuestion cycleId={selected.id} next={Math.min(99, Math.max(0, ...(questions ?? []).map((q) => q.sort_order)) + 1)} /></li>}
+              </List>
+              <p className="mt-2 text-xs text-muted">
+                {submitted ? "Locked, because someone has submitted an application." : "Every question is required, along with a resume and a transcript. Questions lock when the first application is submitted."}
+              </p>
             </Section>
             <Section title="Status messages">
               <List>

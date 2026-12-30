@@ -5,7 +5,67 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_log": {
+            "application_files": {
+                  Row: {
+                    "application_id": string,"file_name": string,"id": string,"kind": Database["public"]['Enums']["application_file_kind"],"size_bytes": number,"storage_path": string,"uploaded_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "application_id": string,"file_name": string,"id"?: string,"kind": Database["public"]['Enums']["application_file_kind"],"size_bytes": number,"storage_path": string,"uploaded_at"?: string
+                  }
+                  Update: {
+                    "application_id"?: string,"file_name"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["application_file_kind"],"size_bytes"?: number,"storage_path"?: string,"uploaded_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "application_files_application_id_fkey"
+      columns: ["application_id"]
+isOneToOne: false
+      referencedRelation: "applications"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"application_questions": {
+                  Row: {
+                    "char_limit": number,"created_at": string,"cycle_id": string,"id": string,"prompt": string,"sort_order": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "char_limit"?: number,"created_at"?: string,"cycle_id": string,"id"?: string,"prompt": string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "char_limit"?: number,"created_at"?: string,"cycle_id"?: string,"id"?: string,"prompt"?: string,"sort_order"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "application_questions_cycle_id_fkey"
+      columns: ["cycle_id"]
+isOneToOne: false
+      referencedRelation: "cycles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"applications": {
+                  Row: {
+                    "answers": NonNullable<Json>,"created_at": string,"id": string,"rushee_id": string,"status": Database["public"]['Enums']["application_status"],"submitted_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answers"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"rushee_id": string,"status"?: Database["public"]['Enums']["application_status"],"submitted_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "answers"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"rushee_id"?: string,"status"?: Database["public"]['Enums']["application_status"],"submitted_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "applications_rushee_id_fkey"
+      columns: ["rushee_id"]
+isOneToOne: true
+      referencedRelation: "rushees"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audit_log": {
                   Row: {
                     "action": string,"actor_user_id": string | null,"created_at": string,"details": NonNullable<Json>,"id": string,"target_id": string | null,"target_table": string | null
                   }
@@ -149,14 +209,14 @@ isOneToOne: false
                   ]
                 },"cycles": {
                   Row: {
-                    "activated_at": string | null,"created_at": string,"id": string,"is_test": boolean,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"test_config": Json | null,"updated_at": string
+                    "activated_at": string | null,"application_deadline": string | null,"created_at": string,"id": string,"is_test": boolean,"name": string,"registration_open": boolean,"scoring_locked": boolean,"settings": NonNullable<Json>,"status": Database["public"]['Enums']["cycle_status"],"test_config": Json | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "activated_at"?: string | null,"created_at"?: string,"id"?: string,"is_test"?: boolean,"name": string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
+                    "activated_at"?: string | null,"application_deadline"?: string | null,"created_at"?: string,"id"?: string,"is_test"?: boolean,"name": string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
                   }
                   Update: {
-                    "activated_at"?: string | null,"created_at"?: string,"id"?: string,"is_test"?: boolean,"name"?: string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
+                    "activated_at"?: string | null,"application_deadline"?: string | null,"created_at"?: string,"id"?: string,"is_test"?: boolean,"name"?: string,"registration_open"?: boolean,"scoring_locked"?: boolean,"settings"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["cycle_status"],"test_config"?: Json | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -498,6 +558,7 @@ isOneToOne: false
             "activate_cycle":
 { Args: { "p_cycle_id": string }; Returns: {
               "activated_at": string | null,
+"application_deadline": string | null,
 "created_at": string,
 "id": string,
 "is_test": boolean,
@@ -536,6 +597,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"attach_application_file":
+{ Args: { "p_kind": Database["public"]['Enums']["application_file_kind"],"p_name": string,"p_path": string,"p_rushee_id": string,"p_size": number }; Returns: undefined
+                           },
 "bootstrap_admin":
 { Args: { "p_email": string }; Returns: {
               "approved_at": string | null,
@@ -571,6 +635,7 @@ isOneToOne: false
 "close_cycle":
 { Args: { "p_cycle_id": string }; Returns: {
               "activated_at": string | null,
+"application_deadline": string | null,
 "created_at": string,
 "id": string,
 "is_test": boolean,
@@ -599,6 +664,7 @@ isOneToOne: false
 "create_cycle":
 { Args: { "p_name": string }; Returns: {
               "activated_at": string | null,
+"application_deadline": string | null,
 "created_at": string,
 "id": string,
 "is_test": boolean,
@@ -619,6 +685,7 @@ isOneToOne: false
 "create_test_cycle":
 { Args: { "p_config": Json,"p_name": string }; Returns: {
               "activated_at": string | null,
+"application_deadline": string | null,
 "created_at": string,
 "id": string,
 "is_test": boolean,
@@ -689,6 +756,11 @@ isOneToOne: false
 "manual_check_in":
 { Args: { "p_event_id": string,"p_rushee_id": string }; Returns: boolean
                            },
+"my_application":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "answers": Json,"deadline": string,"editable": boolean,"rushee_id": string,"status": Database["public"]['Enums']["application_status"],"submitted_at": string
+            }[]
+                           },
 "my_cycle_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -700,6 +772,11 @@ isOneToOne: false
 "my_test_run":
 { Args: Record<PropertyKey, never>; Returns: {
               "bots_acted": number,"bots_total": number,"cut_due": string,"cycle_id": string,"day_index": number,"day_label": string,"day_part": string,"day_seat": string,"day_state": string,"days_total": number,"deadline": string,"happening": string,"heartbeat_at": string,"id": string,"mode": string,"pace": string,"path": string,"paused": boolean,"result_summary": string,"seat": string,"stage": string,"status": string,"step": string,"todo": string,"waiting_for_next": boolean
+            }[]
+                           },
+"open_application_file":
+{ Args: { "p_file_id": string }; Returns: {
+              "bucket": string,"path": string
             }[]
                            },
 "open_voting":
@@ -736,6 +813,9 @@ isOneToOne: false
                            },
 "release_cut":
 { Args: { "p_cut": number,"p_revision": number }; Returns: string
+                           },
+"reopen_application":
+{ Args: { "p_rushee_id": string }; Returns: undefined
                            },
 "request_active_access":
 { Args: { "p_full_name": string,"p_preferred_name"?: string }; Returns: {
@@ -791,6 +871,9 @@ isOneToOne: false
 { Args: { "p_rushee_id": string }; Returns: {
               "author_name": string,"body": string,"created_at": string,"edited_at": string,"event_name": string,"id": string,"mine": boolean
             }[]
+                           },
+"save_application":
+{ Args: { "p_answers": Json,"p_rushee_id": string }; Returns: undefined
                            },
 "set_check_in_open":
 { Args: { "p_event_id": string,"p_open": boolean }; Returns: undefined
@@ -858,6 +941,9 @@ isOneToOne: false
 "set_vote_exception":
 { Args: { "p_event_id": string,"p_on": boolean,"p_rushee_id": string }; Returns: undefined
                            },
+"submit_application":
+{ Args: { "p_answers": Json,"p_rushee_id": string }; Returns: undefined
+                           },
 "test_cycle_cut":
 { Args: { "p_advance": (string)[],"p_by_hand": (string)[],"p_cut": number,"p_cycle_id": string }; Returns: number
                            },
@@ -903,7 +989,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","email_status": "queued"|"sending"|"sent"|"failed"|"skipped","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","test_persona_kind": "rushee"|"active"|"pending"|"new_user","voting_state": "not_started"|"open"|"closed"
+            "application_file_kind": "resume"|"transcript","application_status": "draft"|"submitted"|"reopened","checkin_method": "self"|"manual","cycle_status": "draft"|"active"|"closed","email_status": "queued"|"sending"|"sent"|"failed"|"skipped","member_role": "active"|"admin","member_status": "pending"|"approved"|"revoked","released_status": "registered"|"invited_next_round"|"not_moving_forward"|"application_open"|"interview_booked"|"final_decision","rushee_internal_status": "active"|"cut"|"bid"|"no_bid","test_persona_kind": "rushee"|"active"|"pending"|"new_user","voting_state": "not_started"|"open"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1019,7 +1105,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"email_status": ["queued", "sending", "sent", "failed", "skipped"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"test_persona_kind": ["rushee", "active", "pending", "new_user"],"voting_state": ["not_started", "open", "closed"]
+            "application_file_kind": ["resume", "transcript"],"application_status": ["draft", "submitted", "reopened"],"checkin_method": ["self", "manual"],"cycle_status": ["draft", "active", "closed"],"email_status": ["queued", "sending", "sent", "failed", "skipped"],"member_role": ["active", "admin"],"member_status": ["pending", "approved", "revoked"],"released_status": ["registered", "invited_next_round", "not_moving_forward", "application_open", "interview_booked", "final_decision"],"rushee_internal_status": ["active", "cut", "bid", "no_bid"],"test_persona_kind": ["rushee", "active", "pending", "new_user"],"voting_state": ["not_started", "open", "closed"]
           }
         }
 } as const

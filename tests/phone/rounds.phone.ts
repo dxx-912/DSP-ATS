@@ -3,6 +3,7 @@
 import type { Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMember, createTestCycle, personas, runSql, serviceClient, type Persona } from "../helpers";
+import { fakePdf } from "@/lib/fake-pdf";
 import { WIDTH, closeBrowser, main, openBrowser, phone } from "./browser";
 
 const svc = serviceClient();
@@ -263,7 +264,7 @@ describe("cut and release", () => {
     await a.context().close();
 
     const yes = await portal(stays);
-    for (const part of ["You're moving on", event[4].name, "Your application", "The form is coming soon"]) expect(yes).toContain(part);
+    for (const part of ["You're moving on", event[4].name, "Your application", "Fill in your application"]) expect(yes).toContain(part);
     expect(yes).toContain((await svc.from("events").select("location").eq("id", event[4].id).single()).data!.location!);
     await fits(stays);
     const p = await phone(rushees[1]);
@@ -273,5 +274,84 @@ describe("cut and release", () => {
     expect(out).not.toContain(event[4].name);
     await p.context().close();
     expect([await mailFor(rushees[0]), await mailFor(rushees[1]), await mailFor(rushees[9])]).toEqual([2, 2, 1]);
+  });
+
+  it("the application: drafts save without signal, files upload, and it submits", async () => {
+    const id = rushees[0].rusheeId!;
+    const stored = async () => (await svc.from("applications").select("status, answers, application_files(kind)").eq("rushee_id", id).maybeSingle()).data;
+    const p = stays;
+    await main(p).getByRole("link", { name: "Start application" }).tap();
+    await p.waitForURL("**/portal/application");
+    const boxes = main(p).locator("textarea");
+    await boxes.first().waitFor();
+    const n = await boxes.count();
+    await fits(p);
+    const draft = (phase: string) => p.locator(`[data-draft="${phase}"]:visible`).waitFor();
+
+    await p.context().setOffline(true);
+    await boxes.first().fill("Written with no signal");
+    await draft("offline");
+    expect(await stored()).toBeNull();
+    await p.context().setOffline(false);
+    await draft("saved");
+    expect(Object.values((await stored())!.answers as object)).toEqual(["Written with no signal"]);
+    await p.reload();
+    await expect.poll(() => boxes.first().inputValue()).toBe("Written with no signal");
+    for (let i = 1; i < n; i++) await boxes.nth(i).fill(`Answer ${i + 1}`);
+
+    const file = (kind: string) => main(p).locator(`[data-file="${kind}"]`);
+    const submit = main(p).getByRole("button", { name: "Submit application" });
+    await file("resume").locator("input").setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: Buffer.from("not really a pdf") });
+    await file("resume").getByText("That file is not a PDF").waitFor();
+    expect(await submit.isDisabled()).toBe(true);
+    for (const kind of ["resume", "transcript"]) {
+      await file(kind).locator("input").setInputFiles({ name: `My ${kind}.pdf`, mimeType: "application/pdf", buffer: fakePdf(kind) });
+      await file(kind).getByText(`My ${kind}.pdf`).waitFor();
+    }
+    await fits(p);
+    await submit.tap();
+    expect((await stored())!.status, "nothing is sent before the confirm").toBe("draft");
+    await main(p).getByRole("button", { name: "Yes, submit" }).tap();
+    await main(p).getByText(/^Submitted Jan 14/).waitFor();
+    expect((await stored())!.status).toBe("submitted");
+    expect(await main(p).locator("textarea").count()).toBe(0);
+    expect(await portal(p)).toContain("We have your application");
+    await fits(p);
+  });
+
+  it("an active reads the answers and the resume and sees no transcript. An admin opens it, logged, and reopens", async () => {
+    const id = rushees[0].rusheeId!;
+    const { data: files } = await svc.from("application_files").select("id, kind, applications!inner(rushee_id)").eq("applications.rushee_id", id);
+    const url = (kind: string) => `/files/${files!.find((f) => f.kind === kind)!.id}`;
+    const p = await phone(actives[0]);
+    await p.goto(`/rushees/${id}`);
+    await main(p).getByText("Written with no signal").waitFor();
+    expect((await p.content()).toLowerCase()).not.toContain("transcript");
+    expect((await p.request.get(url("resume"))).headers()["content-type"]).toContain("application/pdf");
+    expect((await p.request.get(url("transcript"))).status()).toBe(404);
+    await fits(p);
+    await p.context().close();
+    const cut = await phone(rushees[1]);
+    for (const kind of ["resume", "transcript"]) expect((await cut.request.get(url(kind))).status()).toBe(404);
+    await cut.goto("/portal/application");
+    await cut.waitForURL("**/portal");
+    await cut.context().close();
+
+    const a = await phone(admin);
+    const views = async () => (await runSql("select actor_user_id from public.audit_log where action = 'transcript.view' and target_id = $1", [files!.find((f) => f.kind === "transcript")!.id])).map((r) => r.actor_user_id);
+    await a.goto("/admin/applications");
+    await row(a, rushees[0]).getByText("Submitted", { exact: true }).waitFor();
+    expect(await views(), "showing the list opens nothing").toEqual([]);
+    expect((await a.request.get(url("transcript"))).headers()["content-type"]).toContain("application/pdf");
+    expect(await views()).toEqual([admin.id]);
+    await fits(a);
+    await row(a, rushees[0]).getByRole("button", { name: /^Reopen/ }).tap();
+    await row(a, rushees[0]).getByRole("button", { name: "Tap again to confirm" }).tap();
+    await row(a, rushees[0]).getByText("Reopened").waitFor();
+    await a.goto("/admin/cycle");
+    await main(a).getByText("Locked, because someone has submitted an application.").waitFor();
+    await fits(a);
+    await a.context().close();
+    expect(await portal(stays)).toContain("You can edit your application");
   });
 });

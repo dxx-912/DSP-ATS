@@ -17,6 +17,7 @@ function friendly(message: string) {
   if (/admin access required|row-level security|permission denied/i.test(message)) return "Only admins can do this.";
   if (/close the current cycle/i.test(message)) return "Close the current active cycle first.";
   if (/round 3 needs a start time/i.test(message)) return "Give Round 3 a start time first. Profile edits close when it starts.";
+  if (/already submitted an application/i.test(message)) return "Someone has already submitted an application, so the questions are locked.";
   if (/voting has opened/i.test(message)) return "Voting has opened for this round, so its votes per active are locked.";
   if (/duplicate key.*cycles_name/i.test(message)) return "A cycle with that name already exists.";
   if (/ends_at|check constraint "events_check"/i.test(message)) return "End time must be after the start time.";
@@ -86,6 +87,40 @@ export async function saveTemplate(_prev: FormState, fd: FormData): Promise<Form
   const supabase = await createClient();
   const { id, ...rest } = parsed.data;
   const { error } = await supabase.from("status_templates").update(rest).eq("id", id);
+  return done(error);
+}
+
+export async function saveDeadline(_prev: FormState, fd: FormData): Promise<FormState> {
+  const id = uuid.safeParse(fd.get("id"));
+  if (!id.success) return { error: "Could not save. Try again." };
+  const value = String(fd.get("deadline") ?? "");
+  const deadline = value ? fromLocalInput(value) : null;
+  if (value && !deadline) return { error: "Enter a date and time." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("cycles").update({ application_deadline: deadline }).eq("id", id.data);
+  return done(error);
+}
+
+const question = z.object({
+  prompt: z.string().trim().min(1, "Write the question").max(500),
+  char_limit: z.coerce.number().int().min(50, "The limit must be 50 to 5000").max(5000, "The limit must be 50 to 5000"),
+  sort_order: z.coerce.number().int().min(1, "Position must be 1 to 99").max(99, "Position must be 1 to 99"),
+});
+
+// With an id it changes that question, without one it adds a question to the cycle.
+export async function saveQuestion(_prev: FormState, fd: FormData): Promise<FormState> {
+  const parsed = question.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const supabase = await createClient();
+  const { error } = fd.get("id")
+    ? await supabase.from("application_questions").update(parsed.data).eq("id", uuid.parse(fd.get("id")))
+    : await supabase.from("application_questions").insert({ ...parsed.data, cycle_id: uuid.parse(fd.get("cycle_id")) });
+  return done(error);
+}
+
+export async function deleteQuestion(id: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("application_questions").delete().eq("id", uuid.parse(id));
   return done(error);
 }
 

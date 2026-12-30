@@ -4,8 +4,10 @@ import { ArrowLeft, Check, Minus } from "lucide-react";
 import { z } from "zod";
 import { UndoCheckIn } from "@/components/door/undo-check-in";
 import { MemberHeader } from "@/components/header";
+import { FileLink } from "@/components/rushee/file-link";
 import { PhotoTile } from "@/components/rushee/photo-tile";
 import { Badge, Card, List, Loading, Page, Section, TextLink, cx } from "@/components/ui";
+import type { Answers } from "@/lib/applications/config";
 import { isAdmin, isDoorActive, requireMember } from "@/lib/auth/viewer";
 import { currentRound, getActiveCycle } from "@/lib/data/cycle";
 import { signPhotos } from "@/lib/data/photos";
@@ -22,8 +24,8 @@ export default function RusheePage(props: PageProps<"/rushees/[id]">) {
   );
 }
 
-// Everything the app knows about one rushee. The application and interview scores join
-// this page as they are built. Transcripts never do.
+// Everything the app knows about one rushee. Interview scores join this page when they are
+// built. Transcripts never do: admins open those on the Applications screen.
 async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["params"] }) {
   const viewer = await requireMember();
   const admin = isAdmin(viewer);
@@ -42,9 +44,11 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
   if (!rushee) notFound();
 
   const closed = active.events.filter((e) => e.voting_enabled && e.voting_state === "closed");
-  const [{ data: checkIns }, { data: commentData }, totals] = await Promise.all([
+  const [{ data: checkIns }, { data: commentData }, { data: application }, { data: questions }, totals] = await Promise.all([
     supabase.from("check_ins").select("event_id, method, photo_path, created_at").eq("rushee_id", rushee.id),
     supabase.rpc("rushee_comments", { p_rushee_id: rushee.id }),
+    supabase.from("applications").select("status, submitted_at, answers, application_files(id, kind, file_name, size_bytes)").eq("rushee_id", rushee.id).eq("application_files.kind", "resume").not("submitted_at", "is", null).maybeSingle(),
+    supabase.from("application_questions").select("id, prompt").eq("cycle_id", active.cycle.id).order("sort_order").order("created_at").order("id"),
     // The database returns totals for closed rounds only.
     Promise.all(
       closed.map((e) =>
@@ -144,6 +148,30 @@ async function RusheeProfile({ params }: { params: PageProps<"/rushees/[id]">["p
           </List>
           <p className="mt-2 text-xs text-muted">Vote totals show after a round closes.</p>
         </Section>
+
+        {(application || (pipeline?.current_round ?? 0) >= 4) && (
+          <Section title="Application">
+            {application ? (
+              <Card data-application>
+                <p className="tabular text-xs text-muted">
+                  Submitted {formatDateTime(application.submitted_at!)}
+                  {application.status === "reopened" && ". Reopened, so it may still change."}
+                </p>
+                {application.application_files.map((f) => <FileLink key={f.id} file={f} label="Resume" className="mt-3" />)}
+                <dl className="mt-4 space-y-4">
+                  {(questions ?? []).map((q) => (
+                    <div key={q.id}>
+                      <dt className="text-sm font-medium">{q.prompt}</dt>
+                      <dd className="mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap text-muted">{(application.answers as Answers)[q.id] || "No answer"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            ) : (
+              <p className="text-sm text-muted">Not submitted yet.</p>
+            )}
+          </Section>
+        )}
 
         <Section title="Comments" count={comments.length}>
           <div className="space-y-4">

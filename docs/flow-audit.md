@@ -82,7 +82,7 @@ There were no failures. The suite has no browser tests and no tests for features
 | 4. Check in, Rounds 1 to 3 | Pass | **Fixed.** Code and selfie on one screen, and the database refuses either alone. Done in a browser for Round 2, and in the database for Rounds 1, 2 and 3. | Try the camera on real phones. |
 | 5. Check in, Round 4 | Pass | **Fixed.** A rushee released into Round 4 checked in on screen with the code only. |  |
 | 6. After a release | Pass | **Built.** Both releases done on screen. Someone moving on saw the next event with time and place. Someone cut saw the kind message and nothing else. Each got one identical email in Mailpit. | Send one real release through Resend before launch. |
-| 7. Apply | Not built | The portal marks the application as open after the Cut 2 release and says the form is coming soon. | The form, uploads and deadline. |
+| 7. Apply | Pass | **Built.** On a phone screen: typed with no signal, saved when it came back, uploaded both PDFs, submitted, and an admin reopened it. A file that is not a PDF is refused. `applications.test.ts`. | Try uploads on real phones. |
 | 8. Book an interview | Not built | No slot or booking tables. | All of it. |
 | 9. Interview | Could not test | Nothing for the rushee to do, and the app cannot reach Round 5. | |
 | 10. Final decision | Not built | No calls or final release. | All of it. |
@@ -113,7 +113,7 @@ There were no failures. The suite has no browser tests and no tests for features
 | 5. Run voting | Pass | **Built.** Opened and closed a round on the Rounds screen, with a live count of who has voted and no tallies. | |
 | 6. Make the cut | Pass | **Built.** Made Cut 1 with a tie, changed it, then made Cut 2, all at phone size. Each row shows its comment count. | |
 | 7. Release | Pass | **Built.** Reviewed and released both cuts at phone size. Double release and retries sent nothing twice. | Send one real release through Resend before launch. |
-| 8. Review applications | Not built | No applications or transcripts. | All of it. |
+| 8. Review applications | Pass | **Built.** The Applications screen lists who has submitted. Opening a transcript wrote one log row each time. | |
 | 9. Schedule interviews | Not built | No rooms or slots. | All of it. |
 | 10. Track evaluations | Not built | No evaluations. | All of it. |
 | 11. Run deliberation | Not built | No deliberation tables or screens. | All of it. |
@@ -137,8 +137,8 @@ None of the four can be finished yet.
 | 1. Access enforced in the database | Pass | Every table has RLS and a policy (`phase0.test.ts`). Signed out visitors were refused on all 12 tables. Rushee, pending and active writes to protected tables were refused. **Fixed:** the Round 3 edit lock now holds against direct updates. | Repeat for each new table. |
 | 2. Rushees cannot read internal data | Pass | A rushee read only their own rows. Joins, filters and other people's IDs returned nothing internal. Everything they could read, and five refusal messages, were identical before and after an unreleased cut. So was the portal text. `check-in.test.ts` covers the check-in refusal. **Updated:** `cuts.test.ts` now repeats the whole probe on every table and function. | Repeat for each new table. Two small items are listed under "Leak risks". |
 | 3. Votes are anonymous | Pass | Another active and an admin each read 0 of other people's votes. `phase1.test.ts` "everyone reads only their own vote rows, admins included". **Updated:** undoing a check-in does not say how many votes went back, since that would be an open tally. | |
-| 4. Transcripts | Not built | No transcript table or bucket. | All of it. |
-| 5. Private files, links expire in minutes | Pass | **Fixed.** Nobody can make their own link, whatever their role. Links come from the server after a role check and last 10 minutes. A link made just before someone is revoked still works for up to 10 minutes. | Repeat for the resume and transcript buckets. |
+| 4. Transcripts | Pass | **Built.** Actives, other rushees and people with no role were refused by table, function, page and storage path, with the same answer as for a missing file. | |
+| 5. Private files, links expire in minutes | Pass | **Fixed.** Nobody can make their own link, whatever their role. Links come from the server after a role check and last 10 minutes. A link made just before someone is revoked still works for up to 10 minutes. | **Updated:** resumes and transcripts work the same way, with 2 minute links. |
 | 6. UCLA accounts only | Partial | Gmail, lookalike domains, subdomains and `@dsp.test` were refused. Changing an account to Gmail failed at confirmation. | The running local stack let someone sign up with a password using a UCLA address they had not proved they own. `config.toml` now has `enable_confirmations = true`, but the local containers are older than that change. The hosted setting was not checked. |
 | 7. Secret key stays on the server | Pass | `check:bundle` and a separate search of the browser files. | |
 | 8. Emails never contain decisions | Pass | **Built.** One fixed text with no name in it, checked for words that could hint at a result. `release-emails.test.ts`. | |
@@ -165,7 +165,7 @@ No way was found for a rushee to see votes, scores, other rushees, internal stat
 | Voting | Pass | **Built.** 50 actives at once, none over budget, none after close. |
 | Cuts and release | Pass | **Built.** No change before release by probe or on screen, and the email holds no decision. |
 | Comments | Not built | |
-| Application | Not built | |
+| Application | Pass | **Built.** Opens on the Cut 2 release only, for people moving on. See rule 4 for transcripts. |
 | Scheduling | Not built | |
 | Evaluation | Not built | |
 | Deliberation | Not built | |

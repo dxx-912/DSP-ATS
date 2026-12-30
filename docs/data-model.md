@@ -80,14 +80,17 @@ Tallies come from a security definer function that returns totals only when the 
 
 **application_questions**
 - cycle_id, prompt, char_limit, sort_order
+- All are required. The chapter's two questions come with every new cycle. Locked once any application is submitted.
+- The deadline is `cycles.application_deadline`. It follows Round 4: 11:59 PM Pacific that day, unless an admin sets another time.
 
 **applications**
-- rushee_id, answers (jsonb keyed by question id), status (draft | submitted | reopened), submitted_at
+- rushee_id, answers (jsonb keyed by question id), status (draft | submitted | reopened), submitted_at (kept when reopened)
 
 IMPORTANT: files live in their own table so the transcript can be restricted by row.
 
 **application_files**
-- application_id, kind (resume | transcript), storage_path, uploaded_at
+- application_id, kind (resume | transcript), storage_path, file_name, size_bytes, uploaded_at
+- Unique on (application_id, kind)
 
 ## Interviews
 
@@ -154,4 +157,5 @@ IMPORTANT: files live in their own table so the transcript can be restricted by 
 - photos: registration photos and check-in selfies, each with a small copy for lists
 - resumes
 - transcripts
+- resumes and transcripts: PDF only, 10 MB. Files are `{kind}-{uuid}.pdf`.
 - Path convention: {cycle_id}/{rushee_id}/{file}. Photos are `registration-*.jpg` and `checkin-{round}-*.jpg`, and the small copy ends in `-sm.webp`
